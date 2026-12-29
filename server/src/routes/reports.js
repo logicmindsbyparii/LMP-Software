@@ -327,7 +327,7 @@ router.get('/:type/export', async (req, res) => {
 
   if (format === 'xlsx') {
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'Compy';
+    wb.creator = 'Logic Minds by Parii';
     const ws = wb.addWorksheet(report.title.slice(0, 31));
     ws.addRow([report.title]).font = { bold: true, size: 14 };
     ws.addRow([`${report.subtitle || ''}  ·  Generated ${new Date().toLocaleString()}`]).font = { color: { argb: 'FF666666' } };

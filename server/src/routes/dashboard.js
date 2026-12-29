@@ -269,9 +269,35 @@ router.get('/marketing', async (req, res) => {
     execMap[key].planned += r.stats.planned;
     execMap[key].pending += r.stats.pendingCreatives;
   }
+  // The team itself: same live view as the development dashboard, for admins and the team.
+  let members = [];
+  let teamTasks = [];
+  if (dept && (isAdmin(req.user) || deptId(req.user) === String(dept._id))) {
+    const team = await User.find({ department: dept._id, status: { $in: ['active', 'on-leave'] }, role: { $ne: 'admin' } }).populate('department', 'name color').sort({ name: 1 }).lean();
+    const ids = team.map((u) => u._id);
+    const now = new Date();
+    const [live, open, reports] = await Promise.all([
+      liveBoard(team),
+      Task.find({ assignee: { $in: ids }, status: OPEN }).populate('assignee', 'name avatar').populate('project', 'name').sort({ deadline: 1 }).lean(),
+      DailyReport.find({ date: dateKey(), user: { $in: ids } }).select('user').lean(),
+    ]);
+    members = live.map((l) => {
+      const mine = open.filter((t) => String(t.assignee?._id) === String(l.user._id));
+      return {
+        ...l,
+        current: mine.filter((t) => t.status === 'In Progress').map((t) => ({ _id: t._id, title: t.title, project: t.project?.name })),
+        openTasks: mine.length,
+        overdue: mine.filter((t) => t.deadline && new Date(t.deadline) < now).length,
+        reportSubmitted: reports.some((r) => String(r.user) === String(l.user._id)),
+      };
+    });
+    teamTasks = [...open.filter((t) => t.deadline), ...open.filter((t) => !t.deadline)].slice(0, 30);
+  }
   res.json({
     month,
     department: dept,
+    members,
+    tasks: teamTasks,
     totals: {
       clients: rows.length,
       posts: { done: sum((s) => s.posts.done), target: sum((s) => s.posts.target) },

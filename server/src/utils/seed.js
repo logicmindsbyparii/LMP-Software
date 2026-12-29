@@ -9,10 +9,10 @@ const EMPLOYEES = [
   { name: 'Dax', start: '12:00', end: '18:00', dept: 'DEV', designation: 'Developer' },
   { name: 'Hemil', start: '11:30', end: '18:00', dept: 'DEV', designation: 'Developer' },
   { name: 'Maan', start: '11:30', end: '18:00', dept: 'DEV', designation: 'Developer' },
-  { name: 'Harshni', start: '11:00', end: '18:00', dept: 'MKT', designation: 'Marketing Executive' },
+  { name: 'Harshni', start: '11:00', end: '18:00', dept: 'DEV', designation: 'Developer' },
   { name: 'Vrushti', start: '11:00', end: '18:00', dept: 'MKT', designation: 'Marketing Executive' },
-  { name: 'Pratham', start: '13:00', end: '18:00', dept: 'DEV', designation: 'Developer' },
-  { name: 'Yash', start: '11:00', end: '18:00', dept: 'DEV', designation: 'Developer' },
+  { name: 'Pratham', start: '13:00', end: '18:00', dept: 'MKT', designation: 'Marketing Executive' },
+  { name: 'Yash', start: '11:00', end: '18:00', dept: 'MKT', designation: 'Marketing Executive' },
   { name: 'Harnish', start: '11:00', end: '18:00', dept: 'MKT', designation: 'Marketing Executive' },
 ];
 

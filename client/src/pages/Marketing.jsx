@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react';
-import { BadgeCheck, CalendarRange, ChevronLeft, ChevronRight, Clapperboard, Hourglass, Image, Megaphone, Plus, Search, Sparkles, Trash2, Users } from 'lucide-react';
+import { BadgeCheck, CalendarRange, ChevronLeft, ChevronRight, Clapperboard, Hourglass, Image, ListTodo, Megaphone, Plus, Search, Sparkles, Trash2, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api, errMsg } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useApi } from '../hooks/useApi';
 import { useDirectory, useProjectList, userOptions } from '../hooks/useLookups';
-import { Avatar, Badge, Button, Card, CardHeader, Drawer, EmptyState, ErrorState, Field, IconButton, Input, Modal, PageHeader, PageLoader, Progress, Select, StatCard, StatusBadge, Tabs, Textarea, cx, useConfirm } from '../components/ui';
+import { Avatar, Badge, Button, Card, CardHeader, Drawer, EmptyState, ErrorState, Field, IconButton, Input, Modal, PageHeader, PageLoader, Table, Progress, Select, StatCard, StatGrid, StatusBadge, Tabs, Textarea, cx, useConfirm } from '../components/ui';
+import { Dial } from '../components/Dial';
+import TeamNow from '../components/TeamNow';
+import { TaskDrawer, TaskFormModal } from '../components/TaskViews';
 import { Bars } from '../components/charts';
 import { shiftMonth } from '../components/AttendanceCalendar';
 import { APPROVALS, CONTENT_STATUSES, CONTENT_TYPES, SERIES } from '../lib/constants';
-import { fmtDate, keyToDate, monthKey } from '../lib/format';
+import { dueInfo, fmtDate, keyToDate, monthKey } from '../lib/format';
 
 const ratio = (o) => (o.target ? Math.round((o.done / o.target) * 100) : o.done ? 100 : 0);
 
@@ -18,7 +21,9 @@ export default function Marketing() {
   const [month, setMonth] = useState(monthKey());
   const [openId, setOpenId] = useState(null);
   const [creating, setCreating] = useState(false);
-  const { data, loading, error, reload } = useApi('/dashboard/marketing', { params: { month }, topics: ['marketing'] });
+  const { data, loading, error, reload } = useApi('/dashboard/marketing', { params: { month }, topics: ['marketing', 'tasks', 'attendance', 'daily-reports', 'users'] });
+  const [openTask, setOpenTask] = useState(null);
+  const [assigning, setAssigning] = useState(false);
 
   if (loading && !data) return <PageLoader />;
   if (error) return <ErrorState message={error} onRetry={reload} />;
@@ -32,17 +37,18 @@ export default function Marketing() {
         subtitle="Client content calendars, deliverables, approvals, SEO and campaigns"
         actions={
           <>
-            <div className="flex items-center gap-1 rounded-lg border border-line bg-white px-1 py-0.5">
+            <div className="flex items-center gap-1 h-11 rounded-md bg-surface px-1 shadow-soft">
               <IconButton icon={ChevronLeft} label="Previous month" onClick={() => setMonth(shiftMonth(month, -1))} />
-              <span className="w-32 text-center text-[13px] font-medium">{monthLabel}</span>
+              <span className="w-36 text-center font-display text-[13.5px] font-bold tracking-[-0.02em]">{monthLabel}</span>
               <IconButton icon={ChevronRight} label="Next month" onClick={() => setMonth(shiftMonth(month, 1))} />
             </div>
-            {isStaff && <Button icon={Plus} onClick={() => setCreating(true)}>Add client</Button>}
+            {isStaff && <Button variant="secondary" icon={Plus} onClick={() => setCreating(true)}>Add client</Button>}
+            {isStaff && <Button icon={Plus} onClick={() => setAssigning(true)}>Assign marketing task</Button>}
           </>
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 2xl:grid-cols-8">
+      <StatGrid className="grid-cols-2 md:grid-cols-4 2xl:grid-cols-8">
         <StatCard label="Active clients" value={t.clients} icon={Users} tone="navy" />
         <StatCard label="Posts" value={`${t.posts.done}/${t.posts.target}`} icon={Image} tone="blue" hint="published / target" />
         <StatCard label="Reels" value={`${t.reels.done}/${t.reels.target}`} icon={Clapperboard} tone="violet" />
@@ -51,31 +57,38 @@ export default function Marketing() {
         <StatCard label="Awaiting approval" value={t.approvalsPending} icon={BadgeCheck} tone="red" />
         <StatCard label="SEO tasks" value={`${t.seo.done}/${t.seo.total}`} icon={Search} tone="green" />
         <StatCard label="Live campaigns" value={t.campaignsRunning} icon={Megaphone} tone="slate" />
-      </div>
+      </StatGrid>
+
+      {data.members.length > 0 && (
+        <Card>
+          <CardHeader icon={Users} title="Marketing team right now" subtitle="Current work, load and today's report" />
+          <TeamNow members={data.members} onTask={setOpenTask} />
+        </Card>
+      )}
 
       <Card>
-        <CardHeader icon={CalendarRange} title={`Client deliverables · ${monthLabel}`} subtitle="Completed vs pending work for every client" />
+        <CardHeader icon={CalendarRange} title={`Client deliverables, ${monthLabel}`} subtitle="Completed vs pending work for every client" />
         {data.clients.length === 0 ? (
           <EmptyState icon={Sparkles} title="No marketing clients yet" action={isStaff && <Button icon={Plus} onClick={() => setCreating(true)}>Add client</Button>} />
         ) : (
           <div className="overflow-x-auto scrollbar-thin">
-            <table className="table">
+            <Table>
               <thead><tr><th>Client</th><th>Executive</th><th>Posts</th><th>Reels</th><th>Stories</th><th className="text-right">Pending creatives</th><th className="text-right">Captions</th><th className="text-right">SEO</th><th className="text-right">Campaigns</th><th>Client approval</th></tr></thead>
               <tbody>
                 {data.clients.map((c) => (
                   <tr key={c._id} className="cursor-pointer" onClick={() => setOpenId(c._id)}>
                     <td>
-                      <div className="font-medium">{c.clientName}</div>
-                      <div className="text-[11.5px] text-muted">{(c.socialAccounts || []).map((s) => s.platform).join(' · ') || 'No accounts'}</div>
+                      <div className="font-bold">{c.clientName}</div>
+                      <div className="text-[12px] text-muted">{(c.socialAccounts || []).map((s) => s.platform).join(' · ') || 'No accounts'}</div>
                     </td>
                     <td>{c.executive ? <span className="flex items-center gap-2 whitespace-nowrap"><Avatar user={c.executive} size={22} />{c.executive.name}</span> : <span className="text-muted">—</span>}</td>
                     {['posts', 'reels', 'stories'].map((k) => (
                       <td key={k} className="min-w-[110px]">
-                        <div className="text-[12px] font-medium tabular">{c.stats[k].done}/{c.stats[k].target}</div>
+                        <div className="text-[12px] font-bold tabular">{c.stats[k].done}/{c.stats[k].target}</div>
                         <Progress value={ratio(c.stats[k])} tone={ratio(c.stats[k]) >= 100 ? 'green' : 'blue'} className="mt-1" />
                       </td>
                     ))}
-                    <td className={cx('text-right tabular', c.stats.pendingCreatives && 'font-semibold text-amber-700')}>{c.stats.pendingCreatives}</td>
+                    <td className={cx('text-right tabular', c.stats.pendingCreatives && 'font-bold text-amber-700')}>{c.stats.pendingCreatives}</td>
                     <td className="text-right tabular">{c.stats.captions.done}/{c.stats.captions.total}</td>
                     <td className="text-right tabular">{c.stats.seo.done}/{c.stats.seo.total}</td>
                     <td className="text-right tabular">{c.stats.campaigns.running} live</td>
@@ -83,7 +96,7 @@ export default function Marketing() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         )}
       </Card>
@@ -103,7 +116,7 @@ export default function Marketing() {
                 <div key={e.executive?._id || 'none'} className="flex items-center gap-3 py-3">
                   <Avatar user={e.executive || { name: '?' }} size={32} />
                   <div className="min-w-0 flex-1">
-                    <div className="font-medium">{e.executive?.name || 'Unassigned'}</div>
+                    <div className="font-bold">{e.executive?.name || 'Unassigned'}</div>
                     <div className="text-[12px] text-muted">{e.clients} client{e.clients === 1 ? '' : 's'} · {e.posted}/{e.planned} published</div>
                     <Progress value={e.planned ? (e.posted / e.planned) * 100 : 0} className="mt-1.5" tone="green" />
                   </div>
@@ -115,6 +128,31 @@ export default function Marketing() {
         </div>
       )}
 
+      {data.members.length > 0 && (
+        <Card>
+          <CardHeader icon={ListTodo} title={`Marketing tasks (${data.tasks.length})`} subtitle="Open work, nearest deadline first" />
+          {data.tasks.length === 0 ? <EmptyState compact icon={ListTodo} title="No open tasks" /> : (
+            <div className="max-h-[440px] divide-y divide-line overflow-y-auto px-5 pb-3 scrollbar-thin">
+              {data.tasks.map((x) => {
+                const due = dueInfo(x.deadline, x.status);
+                return (
+                  <button key={x._id} onClick={() => setOpenTask(x._id)} className="flex w-full items-center gap-3 py-3 text-left">
+                    <Avatar user={x.assignee} size={34} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-bold">{x.title}</span>
+                      <span className="block truncate text-[12.5px] text-muted">{x.assignee?.name}, <span className={cx(due.tone === 'danger' && 'font-bold text-red-600')}>{due.label}</span></span>
+                    </span>
+                    <StatusBadge status={x.status} />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      )}
+
+      <TaskDrawer taskId={openTask} onClose={() => setOpenTask(null)} onChanged={() => reload(true)} />
+      <TaskFormModal open={assigning} onClose={() => setAssigning(false)} defaults={{ type: 'Content' }} onSaved={() => reload(true)} />
       <ClientDrawer id={openId} month={month} onClose={() => setOpenId(null)} />
       <ClientFormModal open={creating} onClose={() => setCreating(false)} onSaved={(c) => setOpenId(c._id)} />
     </div>
@@ -171,15 +209,17 @@ function ClientDrawer({ id, month, onClose }) {
         <div className="p-6">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[['Posts', c.stats.posts], ['Reels', c.stats.reels], ['Stories', c.stats.stories]].map(([k, v]) => (
-              <div key={k} className="rounded-lg border border-line p-3">
-                <div className="text-[11.5px] text-muted">{k}</div>
-                <div className="text-[18px] font-semibold tabular">{v.done}<span className="text-[13px] text-muted">/{v.target}</span></div>
-                <Progress value={ratio(v)} tone={ratio(v) >= 100 ? 'green' : 'blue'} className="mt-1" />
+              <div key={k} className="flex items-end justify-between well p-4">
+                <div>
+                  <div className="text-[12.5px] font-bold text-muted">{k}</div>
+                  <div className="figure mt-2 text-[28px] leading-none">{v.done}<span className="text-[16px] text-muted">/{v.target}</span></div>
+                </div>
+                <Dial value={ratio(v)} tone={ratio(v) >= 100 ? 'green' : 'brand'} size={58} />
               </div>
             ))}
-            <div className="rounded-lg border border-line p-3">
-              <div className="text-[11.5px] text-muted">Client approval</div>
-              <Select className="mt-1 h-8" value={c.approvalStatus} onChange={(e) => save({ approvalStatus: e.target.value }, 'Approval status updated')} options={['Pending', 'Approved', 'Changes Requested', 'Not Required']} />
+            <div className="well p-4">
+              <div className="text-[12.5px] font-bold text-muted">Client approval</div>
+              <Select className="mt-2 h-9" value={c.approvalStatus} onChange={(e) => save({ approvalStatus: e.target.value }, 'Approval status updated')} options={['Pending', 'Approved', 'Changes Requested', 'Not Required']} />
             </div>
           </div>
           <div className="mt-3 flex flex-wrap gap-2 text-[12px] text-muted">
@@ -193,22 +233,22 @@ function ClientDrawer({ id, month, onClose }) {
             <div className="mt-4">
               <div className="mb-3 flex justify-end"><Button size="sm" icon={Plus} onClick={() => setEditingItem({ date: `${month}-${String(new Date().getDate()).padStart(2, '0')}` })}>Plan content</Button></div>
               {items.length === 0 ? <EmptyState compact title="No content planned for this month" /> : (
-                <div className="overflow-x-auto rounded-lg border border-line scrollbar-thin">
-                  <table className="table">
+                <div className="overflow-x-auto rounded-md border border-line scrollbar-thin">
+                  <Table>
                     <thead><tr><th>Date</th><th>Content</th><th>Status</th><th>Approval</th><th>Caption</th><th /></tr></thead>
                     <tbody>
                       {items.map((i) => (
                         <tr key={i._id}>
                           <td className="whitespace-nowrap">{fmtDate(i.date, 'EEE dd')}</td>
-                          <td className="max-w-[220px]"><button onClick={() => setEditingItem(i)} className="text-left"><div className="truncate font-medium hover:text-navy-700">{i.title}</div><div className="text-[11.5px] text-muted">{i.type}{i.platform ? ` · ${i.platform}` : ''}{i.assignee ? ` · ${i.assignee.name}` : ''}</div></button></td>
-                          <td><Select className="h-8 w-44" value={i.status} onChange={(e) => updateItem(i, { status: e.target.value })} options={CONTENT_STATUSES} /></td>
-                          <td><Select className="h-8 w-40" value={i.approval} onChange={(e) => updateItem(i, { approval: e.target.value })} options={APPROVALS} /></td>
+                          <td className="max-w-[220px]"><button onClick={() => setEditingItem(i)} className="text-left"><div className="truncate font-bold hover:text-brand-700">{i.title}</div><div className="text-[12px] text-muted">{i.type}{i.platform ? ` · ${i.platform}` : ''}{i.assignee ? ` · ${i.assignee.name}` : ''}</div></button></td>
+                          <td><Select className="h-9 w-44" value={i.status} onChange={(e) => updateItem(i, { status: e.target.value })} options={CONTENT_STATUSES} /></td>
+                          <td><Select className="h-9 w-40" value={i.approval} onChange={(e) => updateItem(i, { approval: e.target.value })} options={APPROVALS} /></td>
                           <td>{i.caption?.trim() ? <Badge tone="green">Written</Badge> : <Badge tone="gray">Missing</Badge>}</td>
                           <td><IconButton icon={Trash2} label="Remove" onClick={() => removeItem(i)} /></td>
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </Table>
                 </div>
               )}
             </div>
@@ -227,17 +267,19 @@ function ClientDrawer({ id, month, onClose }) {
 
 function ListEditor({ items, fields, empty, onSave }) {
   const [rows, setRows] = useState(items);
-  useEffect(() => setRows(items), [items]);
+  // Live refreshes hand over a new array each time; only reset when the saved rows really changed.
+  const saved = JSON.stringify(items);
+  useEffect(() => setRows(JSON.parse(saved)), [saved]);
   const set = (i, k, v) => setRows((r) => r.map((x, idx) => (idx === i ? { ...x, [k]: v } : x)));
-  const dirty = JSON.stringify(rows) !== JSON.stringify(items);
+  const dirty = JSON.stringify(rows) !== saved;
   return (
     <div className="mt-4 space-y-2">
       {rows.map((r, i) => (
-        <div key={r._id || i} className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-2">
+        <div key={r._id || i} className="flex flex-wrap items-center gap-2 well p-2.5">
           {fields.map((f) => f.options ? (
-            <Select key={f.key} className="h-8 w-36" value={r[f.key] || ''} onChange={(e) => set(i, f.key, e.target.value)} options={f.options} />
+            <Select key={f.key} className="h-9 w-36" value={r[f.key] || ''} onChange={(e) => set(i, f.key, e.target.value)} options={f.options} />
           ) : (
-            <Input key={f.key} className={cx('h-8', f.type === 'text' ? 'min-w-40 flex-1' : 'w-36')} type={f.type} placeholder={f.label} value={r[f.key] ?? ''} onChange={(e) => set(i, f.key, e.target.value)} />
+            <Input key={f.key} className={cx('h-9', f.type === 'text' ? 'min-w-40 flex-1' : 'w-36')} type={f.type} placeholder={f.label} value={r[f.key] ?? ''} onChange={(e) => set(i, f.key, e.target.value)} />
           ))}
           <IconButton icon={Trash2} label="Remove" onClick={() => setRows((rr) => rr.filter((_, idx) => idx !== i))} />
         </div>
@@ -357,12 +399,12 @@ function ClientFormModal({ open, client, onClose, onSaved }) {
               </div>
             ))}
           </div>
-          <button type="button" onClick={() => setForm((f) => ({ ...f, socialAccounts: [...(f.socialAccounts || []), { platform: 'Instagram', handle: '' }] }))} className="mt-2 inline-flex items-center gap-1 text-[12.5px] font-medium text-navy-700 hover:underline"><Plus className="size-3.5" /> Add account</button>
+          <button type="button" onClick={() => setForm((f) => ({ ...f, socialAccounts: [...(f.socialAccounts || []), { platform: 'Instagram', handle: '' }] }))} className="mt-2 link inline-flex items-center gap-1"><Plus className="size-3.5" /> Add account</button>
         </div>
         <div className="sm:col-span-2">
           <span className="label">Team</span>
           <div className="flex flex-wrap gap-2">
-            {people.map((u) => <button type="button" key={u.value} onClick={() => setForm((f) => ({ ...f, team: f.team.includes(u.value) ? f.team.filter((x) => x !== u.value) : [...f.team, u.value] }))} className={cx('rounded-full border px-3 py-1 text-[12.5px]', form.team?.includes(u.value) ? 'border-[#257de0] bg-blue-50 text-blue-800' : 'border-line')}>{u.label.split(' · ')[0]}</button>)}
+            {people.map((u) => <button type="button" key={u.value} onClick={() => setForm((f) => ({ ...f, team: f.team.includes(u.value) ? f.team.filter((x) => x !== u.value) : [...f.team, u.value] }))} className="chip" data-on={!!form.team?.includes(u.value)}>{u.label.split(' · ')[0]}</button>)}
           </div>
         </div>
       </form>

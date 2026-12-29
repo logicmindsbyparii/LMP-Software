@@ -6,8 +6,9 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useApi } from '../hooks/useApi';
-import { Avatar, AvatarStack, Badge, Button, Card, CardHeader, EmptyState, ErrorState, PageHeader, PageLoader, Progress, StatCard, StatusBadge, UserCell, cx } from '../components/ui';
+import { Avatar, AvatarStack, Badge, Button, Card, CardHeader, EmptyState, ErrorState, PageHeader, PageLoader, Table, Progress, StatCard, StatGrid, StatusBadge, UserCell, cx } from '../components/ui';
 import { Bars, Donut, Trend } from '../components/charts';
+import { Dial } from '../components/Dial';
 import CheckInPanel from '../components/CheckInPanel';
 import { TaskCard, TaskDrawer, TaskFormModal } from '../components/TaskViews';
 import { ago, dueInfo, fmtDate, fmtDateTime, fmtHHMM, fmtMinutes, fmtTime, relDay } from '../lib/format';
@@ -23,6 +24,64 @@ const STATUS_COLORS = { 'Not Started': '#9aa1b1', Assigned: SERIES[6], 'In Progr
 export default function Dashboard() {
   const { isStaff } = useAuth();
   return isStaff ? <AdminDashboard /> : <EmployeeDashboard />;
+}
+
+const mins = (t) => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : 0);
+const STATE_TEXT = { absent: 'Absent', 'not-checked-in': 'Not in yet', 'on-leave': 'On leave', 'weekly-off': 'Weekly off', holiday: 'Holiday' };
+const DIAL_TONE = { working: 'brand', 'on-break': 'amber', 'checked-out': 'green' };
+
+/** Greeting plus today's people, team by team. Each ring fills with the hours worked. */
+function TodayDeck({ title, subtitle, actions, live, cards: c }) {
+  const teams = Object.values(live.reduce((m, r) => {
+    const d = r.user.department;
+    const key = d?._id || 'none';
+    (m[key] ||= { key, name: d?.name || 'No team', rows: [] }).rows.push(r);
+    return m;
+  }, {})).sort((a, b) => a.name.localeCompare(b.name));
+
+  return (
+    <>
+      <section className="deck flex flex-col gap-6 rounded-xl px-6 py-7 sm:px-8 xl:flex-row xl:items-center xl:justify-between">
+        <div>
+          <h1 className="display text-[30px] leading-[1.05] sm:text-[38px]">{title}</h1>
+          <p className="mt-2 text-[14.5px] text-brand-50">{subtitle}</p>
+          <p className="mt-4 text-[14px] font-bold">{c.currentlyWorking} working now, {c.onBreak} on break, {c.absentToday + (c.notCheckedIn || 0)} not in</p>
+        </div>
+        <div className="flex flex-wrap gap-3">{actions}</div>
+      </section>
+      {live.length > 0 && (
+        <div className="grid gap-6 xl:grid-cols-2">
+          {teams.map((t) => {
+            const here = t.rows.filter((r) => ['working', 'on-break'].includes(r.state)).length;
+            return (
+              <Card key={t.key} className="p-5 sm:p-6">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 className="text-[18px] font-bold tracking-[-0.03em]">{t.name}</h2>
+                  <span className="text-[13px] font-semibold text-muted">{here} of {t.rows.length} in office</span>
+                </div>
+                <div className="mt-6 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-4">
+                  {t.rows.map((r) => {
+                    const shift = mins(r.schedule?.end) - mins(r.schedule?.start);
+                    const on = DIAL_TONE[r.state];
+                    const text = on ? (r.state === 'on-break' ? 'On break' : `${fmtMinutes(r.workedMinutes)}${r.state === 'checked-out' ? ', left' : ''}`) : STATE_TEXT[r.state] || 'Not in yet';
+                    return (
+                      <Link key={r.user._id} to={`/employees/${r.user._id}`} className="group flex min-w-0 flex-col items-center text-center">
+                        <Dial value={on && shift > 0 ? (r.workedMinutes / shift) * 100 : 0} tone={on || 'brand'} size={92} className="transition-shadow duration-300 group-hover:shadow-card" label={`${r.user.name}: ${text}`}>
+                          <Avatar user={r.user} size={54} />
+                        </Dial>
+                        <span className="mt-3 max-w-full truncate text-[14px] font-bold group-hover:text-brand-700">{r.user.name}</span>
+                        <span className={cx('text-[12.5px] font-semibold', r.state === 'absent' ? 'text-red-600' : r.state === 'on-break' ? 'text-amber-800' : 'text-muted')}>{text}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
 }
 
 /* ================================ ADMIN ================================= */
@@ -58,35 +117,37 @@ function AdminDashboard() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
+      <TodayDeck
+        live={data.live}
+        cards={c}
         title={`${greeting()}, ${user.name.split(' ')[0]}`}
         subtitle={`Here's what's happening across ${user.role === 'manager' ? user.department?.name || 'your team' : 'the company'} today.`}
         actions={
           <>
-            {isAdmin && <Button variant="secondary" icon={Megaphone} onClick={() => navigate('/announcements')}>Announce</Button>}
-            {isAdmin && <Button variant="secondary" icon={FolderKanban} onClick={() => navigate('/projects?new=1')}>New project</Button>}
-            <Button icon={Plus} onClick={() => setAssignOpen(true)}>Assign task</Button>
+            {isAdmin && <Button variant="glass" icon={Megaphone} onClick={() => navigate('/announcements')}>Announce</Button>}
+            {isAdmin && <Button variant="glass" icon={FolderKanban} onClick={() => navigate('/projects?new=1')}>New project</Button>}
+            <Button variant="light" icon={Plus} onClick={() => setAssignOpen(true)}>Assign task</Button>
           </>
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
+      <StatGrid className="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
         {cards.map((k) => (
           <StatCard key={k.label} {...k} onClick={() => navigate(k.to)} />
         ))}
-      </div>
+      </StatGrid>
 
       {c.pendingLeaves > 0 && (
-        <Link to="/leaves" className="flex items-center gap-3 rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-[13px] text-violet-900 hover:bg-violet-100">
-          <CalendarDays className="size-4" /> {c.pendingLeaves} leave request{c.pendingLeaves > 1 ? 's' : ''} waiting for your approval <ArrowRight className="ml-auto size-4" />
+        <Link to="/leaves" className="card group flex items-center gap-3 px-5 py-4 text-[14px] font-bold text-brand-700 transition-shadow hover:shadow-lift">
+          <CalendarDays className="size-4" /> {c.pendingLeaves} leave request{c.pendingLeaves > 1 ? 's' : ''} waiting for your approval <ArrowRight className="ml-auto size-[18px] shrink-0 transition-transform duration-300 group-hover:translate-x-1" />
         </Link>
       )}
 
       <div className="grid gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <CardHeader icon={Clock} title="Live employee attendance" subtitle="Updates in real time as people check in and out" action={<Link to="/attendance" className="text-[12.5px] font-medium text-navy-700 hover:underline">Open attendance</Link>} />
+          <CardHeader icon={Clock} title="Live employee attendance" subtitle="Changes as people check in and out" action={<Link to="/attendance" className="link">Open attendance</Link>} />
           <div className="max-h-[420px] overflow-auto scrollbar-thin">
-            <table className="table">
+            <Table>
               <thead className="sticky top-0 z-10">
                 <tr><th>Employee</th><th>Status</th><th>Shift</th><th>Check in</th><th>Check out</th><th className="text-right">Worked</th></tr>
               </thead>
@@ -98,18 +159,18 @@ function AdminDashboard() {
                     <td className="text-muted whitespace-nowrap">{fmtHHMM(r.schedule?.start)} – {fmtHHMM(r.schedule?.end)}</td>
                     <td className="whitespace-nowrap tabular">{r.record?.checkIn ? fmtTime(r.record.checkIn) : '—'}</td>
                     <td className="whitespace-nowrap tabular">{r.record?.checkOut ? fmtTime(r.record.checkOut) : '—'}</td>
-                    <td className="text-right font-medium tabular">{r.workedMinutes ? fmtMinutes(r.workedMinutes) : '—'}</td>
+                    <td className="text-right font-bold whitespace-nowrap tabular">{r.workedMinutes ? fmtMinutes(r.workedMinutes) : '—'}</td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
             {!data.live.length && <EmptyState compact title="No employees yet" />}
           </div>
         </Card>
 
         <div className="space-y-6">
           <Card>
-            <CardHeader icon={TrendingUp} title="Attendance · last 7 days" />
+            <CardHeader icon={TrendingUp} title="Attendance, last 7 days" />
             <div className="px-3 pb-3">
               <Trend data={data.trend.map((t) => ({ ...t, day: relDay(`${t.date}T12:00:00`) === 'Today' ? 'Today' : fmtDate(t.date, 'EEE') }))} x="day" series={[{ key: 'present', label: 'Present' }, { key: 'late', label: 'Late', color: SERIES[1] }]} height={190} />
             </div>
@@ -127,21 +188,21 @@ function AdminDashboard() {
         <Card className="xl:col-span-3">
           <CardHeader icon={Users} title="Employee working status" subtitle="Who is working, and how much is on their plate" />
           <div className="max-h-[400px] overflow-auto scrollbar-thin">
-            <table className="table">
+            <Table>
               <thead className="sticky top-0 z-10"><tr><th>Employee</th><th>Now</th><th className="text-right">Open</th><th className="text-right">Active</th><th className="text-right">Overdue</th><th className="text-right">Est. hours</th></tr></thead>
               <tbody>
                 {data.employeeWorkload.map((r) => (
                   <tr key={r.user._id} className="cursor-pointer" onClick={() => navigate(`/tasks?assignee=${r.user._id}`)}>
                     <td><UserCell user={r.user} /></td>
                     <td><StatusBadge status={r.state} /></td>
-                    <td className="text-right font-medium tabular">{r.open}</td>
+                    <td className="text-right font-bold tabular">{r.open}</td>
                     <td className="text-right tabular">{r.active}</td>
-                    <td className={cx('text-right tabular', r.overdue && 'font-semibold text-red-600')}>{r.overdue}</td>
+                    <td className={cx('text-right tabular', r.overdue && 'font-bold text-red-600')}>{r.overdue}</td>
                     <td className="text-right text-muted tabular">{Math.round(r.hours || 0)}</td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         </Card>
         <Card className="xl:col-span-2">
@@ -165,8 +226,8 @@ function AdminDashboard() {
             )}
             <div className="mt-2 grid grid-cols-2 gap-2 px-2">
               {data.workload.map((w) => (
-                <div key={w.department} className="rounded-lg bg-gray-50 px-3 py-2 text-[12px]">
-                  <div className="font-medium text-ink">{w.department}</div>
+                <div key={w.department} className="well px-3 py-2.5 text-[12.5px]">
+                  <div className="font-bold text-ink">{w.department}</div>
                   <div className="text-muted">{w.open} open · {w.employees} people · {Math.round(w.hours)}h est.</div>
                 </div>
               ))}
@@ -177,18 +238,19 @@ function AdminDashboard() {
 
       <div className="grid gap-6 xl:grid-cols-2">
         <Card>
-          <CardHeader icon={FolderKanban} title="Active project progress" action={<Link to="/projects" className="text-[12.5px] font-medium text-navy-700 hover:underline">All projects</Link>} />
+          <CardHeader icon={FolderKanban} title="Active project progress" action={<Link to="/projects" className="link">All projects</Link>} />
           <div className="divide-y divide-line/70 px-5 pb-2">
             {data.projects.length === 0 && <EmptyState compact title="No active projects" />}
             {data.projects.map((p) => (
-              <Link key={p._id} to={`/projects/${p._id}`} className="flex items-center gap-4 py-3 hover:opacity-90">
+              <Link key={p._id} to={`/projects/${p._id}`} className="group flex items-center gap-4 py-3.5">
+                <Dial value={p.progress} tone={p.taskStats.overdue ? 'amber' : 'brand'} size={56} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="truncate font-medium">{p.name}</span>
+                    <span className="truncate font-bold transition-colors group-hover:text-brand-600">{p.name}</span>
                     {p.taskStats.overdue > 0 && <Badge tone="red">{p.taskStats.overdue} overdue</Badge>}
                   </div>
                   <div className="mt-0.5 truncate text-[12px] text-muted">{p.client || p.category} · due {fmtDate(p.deadline, 'dd MMM')} · {p.taskStats.completed}/{p.taskStats.total} tasks</div>
-                  <Progress value={p.progress} showLabel className="mt-2" tone={p.taskStats.overdue ? 'amber' : 'navy'} />
+                  <Progress value={p.progress} className="mt-2.5" tone={p.taskStats.overdue ? 'amber' : 'navy'} />
                 </div>
                 <AvatarStack users={p.members} max={3} size={24} />
               </Link>
@@ -203,12 +265,12 @@ function AdminDashboard() {
               const due = dueInfo(d.date, d.status);
               return (
                 <button key={`${d.kind}-${d._id}`} onClick={() => (d.kind === 'task' ? setOpenTask(d._id) : navigate(`/projects/${d._id}`))} className="flex w-full items-center gap-3 py-2.5 text-left">
-                  <div className={cx('flex w-12 shrink-0 flex-col items-center rounded-lg py-1', due.tone === 'warn' ? 'bg-amber-50 text-amber-800' : 'bg-gray-50 text-gray-700')}>
-                    <span className="text-[10px] font-semibold uppercase">{fmtDate(d.date, 'MMM')}</span>
-                    <span className="text-[16px] leading-none font-semibold">{fmtDate(d.date, 'dd')}</span>
+                  <div className={cx('flex w-12 shrink-0 flex-col items-center rounded-md py-1.5', due.tone === 'warn' ? 'bg-amber-200 text-amber-950' : 'bg-brand-50 text-brand-800')}>
+                    <span className="text-[11px] leading-none font-bold">{fmtDate(d.date, 'MMM')}</span>
+                    <span className="figure mt-1 text-[19px] leading-none">{fmtDate(d.date, 'dd')}</span>
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2"><span className="truncate font-medium">{d.title}</span>{d.kind === 'project' && <Badge tone="violet">Project</Badge>}</div>
+                    <div className="flex items-center gap-2"><span className="truncate font-bold">{d.title}</span>{d.kind === 'project' && <Badge tone="violet">Project</Badge>}</div>
                     <div className="truncate text-[12px] text-muted">{d.who?.name ? `${d.who.name} · ` : ''}{d.project || ''}</div>
                   </div>
                   {d.priority && <StatusBadge status={d.priority} />}
@@ -228,7 +290,7 @@ function AdminDashboard() {
               <button key={t._id} onClick={() => setOpenTask(t._id)} className="flex w-full items-center gap-3 py-2.5 text-left">
                 <Avatar user={t.assignee} size={28} />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">{t.title}</div>
+                  <div className="truncate font-bold">{t.title}</div>
                   <div className="truncate text-[12px] text-muted">{t.assignee?.name}{t.project ? ` · ${t.project.name}` : ''} · {ago(t.updatedAt)}</div>
                 </div>
                 <StatusBadge status={t.status} />
@@ -237,15 +299,15 @@ function AdminDashboard() {
           </div>
         </Card>
         <Card>
-          <CardHeader icon={Activity} title="Recent employee activity" action={<Link to="/activity" className="text-[12.5px] font-medium text-navy-700 hover:underline">Full log</Link>} />
+          <CardHeader icon={Activity} title="Recent employee activity" action={<Link to="/activity" className="link">Full log</Link>} />
           <div className="max-h-[380px] overflow-auto px-5 pb-3 scrollbar-thin">
             {data.activity.length === 0 && <EmptyState compact title="No activity yet" />}
             <ol className="relative space-y-3 border-l border-line pl-5">
               {data.activity.map((a) => (
                 <li key={a._id} className="relative">
-                  <span className="absolute top-1 -left-[26px] size-2.5 rounded-full border-2 border-white bg-navy-400" />
-                  <p className="text-[13px] text-gray-800">{a.description}</p>
-                  <p className="text-[11.5px] text-muted">{a.user?.name} · {fmtDateTime(a.createdAt)}</p>
+                  <span className="diamond absolute top-[5px] -left-[24.5px] size-[7px] bg-brand-500 ring-4 ring-surface" />
+                  <p className="text-[13.5px] font-bold text-gray-800">{a.description}</p>
+                  <p className="text-[12px] text-muted">{a.user?.name} · {fmtDateTime(a.createdAt)}</p>
                 </li>
               ))}
             </ol>
@@ -271,36 +333,33 @@ function EmployeeDashboard() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={`${greeting()}, ${user.name.split(' ')[0]} 👋`} subtitle={`${user.designation || 'Team member'}${user.department ? ` · ${user.department.name}` : ''}`} />
+      <PageHeader title={`${greeting()}, ${user.name.split(' ')[0]}`} subtitle={`${user.designation || 'Team member'}${user.department ? ` · ${user.department.name}` : ''}`} />
 
       {!data.reportSubmitted && data.today.record?.checkIn && (
-        <Link to="/daily-reports" className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900 hover:bg-amber-100">
-          <FileText className="size-4" /> You haven't submitted today's work report yet. <span className="ml-auto flex items-center gap-1 font-medium">Submit now <ArrowRight className="size-4" /></span>
+        <Link to="/daily-reports" className="group flex items-center gap-3 rounded-lg bg-amber-200 px-5 py-4 text-[14px] font-bold text-amber-950 transition-colors hover:bg-amber-300">
+          <FileText className="size-[18px] shrink-0" /> You haven't submitted today's work report yet. <span className="ml-auto flex shrink-0 items-center gap-1.5">Submit now <ArrowRight className="size-[18px]" /></span>
         </Link>
       )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <CheckInPanel />
-        <div className="grid grid-cols-2 gap-3 lg:col-span-2">
+        <StatGrid className="grid-cols-2 sm:grid-cols-3 lg:col-span-2">
           <StatCard label="Open tasks" value={data.taskCounts.open} icon={ListTodo} tone="navy" />
           <StatCard label="In progress" value={data.taskCounts.inProgress} icon={Activity} tone="blue" />
           <StatCard label="Overdue" value={data.taskCounts.overdue} icon={AlertTriangle} tone="red" />
           <StatCard label="Completed this month" value={data.taskCounts.completedThisMonth} icon={CheckCircle2} tone="green" />
           <StatCard label="Days present (month)" value={s.present ?? 0} icon={UserCheck} tone="green" hint={`${s.late || 0} late · ${s.absent || 0} absent`} />
           <StatCard label="Hours this month" value={fmtMinutes(s.workedMinutes)} icon={Clock} tone="violet" hint={s.overtimeMinutes ? `${fmtMinutes(s.overtimeMinutes)} overtime` : undefined} />
-        </div>
+        </StatGrid>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-3">
+      <div className="grid items-start gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <CardHeader icon={ClipboardList} title="My tasks" subtitle="Sorted by deadline" action={<Link to="/tasks" className="text-[12.5px] font-medium text-navy-700 hover:underline">View all</Link>} />
+          <CardHeader icon={ClipboardList} title="My tasks" subtitle="Sorted by deadline" action={<Link to="/tasks" className="link">View all</Link>} />
           <div className="grid gap-3 px-5 pb-5 sm:grid-cols-2">
             {data.tasks.length === 0 && <div className="sm:col-span-2"><EmptyState compact icon={CheckCircle2} title="No open tasks" message="Nice work! New assignments will show up here." /></div>}
             {data.tasks.slice(0, 8).map((t) => (
-              <div key={t._id} className="relative">
-                <TaskCard task={t} onOpen={() => setOpenTask(t._id)} showAssignee={false} />
-                <StatusBadge status={t.status} className="absolute top-3 right-3" />
-              </div>
+              <TaskCard key={t._id} task={t} onOpen={() => setOpenTask(t._id)} showAssignee={false} status />
             ))}
           </div>
         </Card>
@@ -310,27 +369,27 @@ function EmployeeDashboard() {
             <div className="space-y-3 px-5 pb-5">
               {data.announcements.length === 0 && <p className="text-[13px] text-muted">No announcements.</p>}
               {data.announcements.map((a) => (
-                <div key={a._id} className="rounded-lg border border-line p-3">
-                  <div className="flex items-center gap-1.5 font-medium">{a.pinned && <Pin className="size-3.5 text-navy-600" />}{a.title}</div>
-                  {a.body && <p className="mt-1 line-clamp-3 text-[12.5px] text-gray-600">{a.body}</p>}
-                  <p className="mt-1.5 text-[11px] text-muted">{a.createdBy?.name} · {ago(a.createdAt)}</p>
+                <div key={a._id} className="border-b border-line pb-4 last:border-0 last:pb-0">
+                  <div className="flex items-center gap-1.5 font-display text-[14.5px] font-bold tracking-[-0.02em]">{a.pinned && <Pin className="size-3.5 text-brand-600" />}{a.title}</div>
+                  {a.body && <p className="mt-1 line-clamp-3 text-[13px] text-gray-700">{a.body}</p>}
+                  <p className="mt-2 text-[12px] text-muted">{a.createdBy?.name} · {ago(a.createdAt)}</p>
                 </div>
               ))}
             </div>
           </Card>
           <Card>
-            <CardHeader icon={CalendarDays} title="Coming up" action={<Link to="/calendar" className="text-[12.5px] font-medium text-navy-700 hover:underline">Calendar</Link>} />
+            <CardHeader icon={CalendarDays} title="Coming up" action={<Link to="/calendar" className="link">Calendar</Link>} />
             <div className="space-y-2 px-5 pb-5">
               {data.events.length === 0 && <p className="text-[13px] text-muted">Nothing scheduled in the next 2 weeks.</p>}
               {data.events.map((e) => (
                 <div key={e._id} className="flex items-center gap-3">
-                  <div className="flex w-11 shrink-0 flex-col items-center rounded-lg bg-navy-50 py-1 text-navy-800">
-                    <span className="text-[9.5px] font-semibold uppercase">{fmtDate(e.start, 'MMM')}</span>
-                    <span className="text-[15px] leading-none font-semibold">{fmtDate(e.start, 'dd')}</span>
+                  <div className="flex w-12 shrink-0 flex-col items-center rounded-md bg-brand-50 py-1.5 text-brand-800">
+                    <span className="text-[11px] leading-none font-bold">{fmtDate(e.start, 'MMM')}</span>
+                    <span className="figure mt-1 text-[18px] leading-none">{fmtDate(e.start, 'dd')}</span>
                   </div>
                   <div className="min-w-0">
-                    <div className="truncate text-[13px] font-medium">{e.title}</div>
-                    <div className="text-[11.5px] text-muted capitalize">{e.type.replace('-', ' ')}{!e.allDay && ` · ${fmtTime(e.start)}`}</div>
+                    <div className="truncate text-[13.5px] font-bold">{e.title}</div>
+                    <div className="text-[12.5px] text-muted first-letter:uppercase">{e.type.replace('-', ' ')}{!e.allDay && ` · ${fmtTime(e.start)}`}</div>
                   </div>
                 </div>
               ))}
@@ -344,8 +403,8 @@ function EmployeeDashboard() {
           <CardHeader icon={FolderKanban} title="My projects" />
           <div className="grid gap-4 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-3">
             {data.projects.map((p) => (
-              <Link key={p._id} to={`/projects/${p._id}`} className="rounded-lg border border-line p-4 transition-colors hover:border-navy-200">
-                <div className="flex items-center justify-between gap-2"><span className="truncate font-medium">{p.name}</span><StatusBadge status={p.status} /></div>
+              <Link key={p._id} to={`/projects/${p._id}`} className="well p-4 transition-colors hover:text-brand-700">
+                <div className="flex items-center justify-between gap-2"><span className="truncate font-bold">{p.name}</span><StatusBadge status={p.status} /></div>
                 <p className="mt-0.5 text-[12px] text-muted">{p.client || p.category}{p.deadline ? ` · due ${fmtDate(p.deadline, 'dd MMM')}` : ''}</p>
                 <Progress value={p.progress} showLabel className="mt-3" />
               </Link>

@@ -73,40 +73,40 @@ export default function CalendarPage() {
       />
       <div className="grid gap-6 xl:grid-cols-[1fr_240px]">
         <Card className="overflow-hidden">
-          <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
+          <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-4">
             <div className="flex items-center gap-1">
               <IconButton icon={ChevronLeft} label="Previous" onClick={() => move(-1)} />
               <IconButton icon={ChevronRight} label="Next" onClick={() => move(1)} />
               <Button size="sm" variant="secondary" onClick={() => setCursor(new Date())}>Today</Button>
             </div>
-            <h2 className="text-[16px] font-semibold">{title}</h2>
+            <h2 className="text-[20px] font-bold tracking-[-0.035em]">{title}</h2>
             {loading && <Spinner className="size-4" />}
             <div className="ml-auto"><Segmented size="sm" value={view} onChange={setView} options={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }]} /></div>
           </div>
 
           {view === 'month' && (
             <div className="grid grid-cols-7">
-              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => <div key={d} className="border-b border-line bg-gray-50/70 py-2 text-center text-[11.5px] font-semibold text-muted">{d}</div>)}
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => <div key={d} className="border-b border-line bg-gray-50 py-2.5 text-center text-[12.5px] font-bold text-muted max-sm:text-[11px]">{d}</div>)}
               {Array.from({ length: Math.round((range[1] - range[0]) / 864e5) + 1 }).map((_, i) => {
                 const day = addDays(range[0], i);
                 const list = itemsOn(day);
                 const today = isSameDay(day, new Date());
                 return (
-                  <div key={i} onDoubleClick={() => isStaff && setEditing({ start: dateKey(day) })} className={cx('min-h-[112px] border-r border-b border-line p-1.5 last:border-r-0 [&:nth-child(7n)]:border-r-0', !isSameMonth(day, cursor) && 'bg-gray-50/60')}>
-                    <button onClick={() => { setCursor(day); setView('day'); }} className={cx('mb-1 flex size-6 items-center justify-center rounded-full text-[12px] font-semibold', today ? 'bg-navy-900 text-white' : isSameMonth(day, cursor) ? 'text-ink hover:bg-gray-100' : 'text-gray-400')}>
+                  <div key={i} onDoubleClick={() => isStaff && setEditing({ start: dateKey(day) })} className={cx('min-h-[124px] min-w-0 border-r max-sm:min-h-[76px] max-sm:p-0.5 border-b border-line p-2 transition-colors last:border-r-0 hover:bg-brand-50/50 [&:nth-child(7n)]:border-r-0', !isSameMonth(day, cursor) && 'bg-gray-50/60')}>
+                    <button onClick={() => { setCursor(day); setView('day'); }} className={cx('mb-1 flex size-7 items-center justify-center rounded-md font-display text-[13px] font-bold', today ? 'bg-brand-600 text-white' : isSameMonth(day, cursor) ? 'text-ink hover:bg-gray-100' : 'text-gray-400')}>
                       {format(day, 'd')}
                     </button>
                     <div className="space-y-0.5">
                       {list.slice(0, 3).map((it) => {
                         const st = styleOf(it);
                         return (
-                          <button key={it.id} onClick={() => openItem(it)} title={titleOf(it)} className={cx('flex w-full items-center gap-1 truncate rounded px-1.5 py-0.5 text-left text-[11px] font-medium', st.bg, st.text)}>
-                            <span className={cx('size-1.5 shrink-0 rounded-full', st.dot)} />
+                          <button key={it.id} onClick={() => openItem(it)} title={titleOf(it)} className={cx('flex w-full items-center gap-1.5 truncate rounded-[4px] px-1.5 py-1 text-left text-[11.5px] leading-none font-bold transition-transform duration-200 hover:translate-x-0.5', st.bg, st.text)}>
+                            <span className={cx('diamond size-[6px]', st.dot)} />
                             <span className="truncate">{!it.allDay && `${format(new Date(it.start), 'HH:mm')} `}{titleOf(it)}</span>
                           </button>
                         );
                       })}
-                      {list.length > 3 && <button onClick={() => { setCursor(day); setView('day'); }} className="px-1.5 text-[11px] font-medium text-muted hover:text-ink">+{list.length - 3} more</button>}
+                      {list.length > 3 && <button onClick={() => { setCursor(day); setView('day'); }} className="px-1.5 text-[11px] font-bold text-muted hover:text-ink">+{list.length - 3} more</button>}
                     </div>
                   </div>
                 );
@@ -121,9 +121,9 @@ export default function CalendarPage() {
                 const list = itemsOn(day);
                 return (
                   <div key={i} className="min-h-[420px] p-2">
-                    <button onClick={() => { setCursor(day); setView('day'); }} className={cx('mb-2 w-full rounded-lg py-1.5 text-center', isSameDay(day, new Date()) ? 'bg-navy-900 text-white' : 'hover:bg-gray-50')}>
-                      <div className="text-[11px] font-medium uppercase opacity-80">{format(day, 'EEE')}</div>
-                      <div className="text-[18px] font-semibold">{format(day, 'd')}</div>
+                    <button onClick={() => { setCursor(day); setView('day'); }} className={cx('mb-2 w-full rounded-md py-2 text-center', isSameDay(day, new Date()) ? 'bg-brand-600 text-white' : 'hover:bg-gray-50')}>
+                      <div className="text-[12px] font-bold opacity-85">{format(day, 'EEE')}</div>
+                      <div className="figure text-[22px] leading-none">{format(day, 'd')}</div>
                     </button>
                     <div className="space-y-1">
                       {list.map((it) => <CalItem key={it.id} item={it} onClick={() => openItem(it)} />)}
@@ -144,15 +144,15 @@ export default function CalendarPage() {
         </Card>
 
         <div className="space-y-4">
-          <Card className="p-4">
-            <h3 className="mb-3 text-[13px] font-semibold">Show</h3>
+          <Card className="p-5">
+            <h3 className="mb-3 text-[15px] font-bold tracking-[-0.02em]">Show</h3>
             <div className="space-y-2">
               {LAYERS.map((l) => {
                 const st = l.key === 'event' ? CAL_COLORS.meeting : CAL_COLORS[l.key];
                 return (
                   <label key={l.key} className="flex cursor-pointer items-center gap-2.5 text-[13px]">
-                    <input type="checkbox" className="size-4 accent-navy-800" checked={layers.has(l.key)} onChange={() => setLayers((s) => { const n = new Set(s); n.has(l.key) ? n.delete(l.key) : n.add(l.key); return n; })} />
-                    <span className={cx('size-2.5 rounded-full', st.dot)} />
+                    <input type="checkbox" className="size-4" checked={layers.has(l.key)} onChange={() => setLayers((s) => { const n = new Set(s); n.has(l.key) ? n.delete(l.key) : n.add(l.key); return n; })} />
+                    <span className={cx('diamond size-2', st.dot)} />
                     {l.label}
                   </label>
                 );
@@ -160,17 +160,17 @@ export default function CalendarPage() {
             </div>
           </Card>
           {isStaff && (
-            <Card className="p-4">
-              <h3 className="mb-2 text-[13px] font-semibold">Attendance of</h3>
+            <Card className="p-5">
+              <h3 className="mb-2 text-[15px] font-bold tracking-[-0.02em]">Attendance of</h3>
               <Select value={forUser} onChange={(e) => setForUser(e.target.value)} placeholder="Team summary" options={userOptions(users)} />
-              <p className="mt-2 text-[11.5px] text-muted">Pick an employee to see their daily attendance on the calendar.</p>
+              <p className="mt-2 text-[12px] text-muted">Pick an employee to see their daily attendance on the calendar.</p>
             </Card>
           )}
-          <Card className="p-4">
-            <h3 className="mb-3 text-[13px] font-semibold">Legend</h3>
+          <Card className="p-5">
+            <h3 className="mb-3 text-[15px] font-bold tracking-[-0.02em]">Legend</h3>
             <div className="grid gap-1.5">
               {['meeting', 'client-meeting', 'holiday', 'event', 'task-deadline', 'project-deadline', 'leave'].map((k) => (
-                <span key={k} className="flex items-center gap-2 text-[12px] text-gray-600"><span className={cx('size-2.5 rounded-full', CAL_COLORS[k].dot)} />{CAL_COLORS[k].label}</span>
+                <span key={k} className="flex items-center gap-2 text-[12px] text-gray-600"><span className={cx('diamond size-2', CAL_COLORS[k].dot)} />{CAL_COLORS[k].label}</span>
               ))}
             </div>
           </Card>
@@ -186,8 +186,8 @@ export default function CalendarPage() {
 function CalItem({ item, onClick, detailed }) {
   const st = styleOf(item);
   return (
-    <button onClick={onClick} className={cx('w-full rounded-lg px-2.5 py-1.5 text-left', st.bg, st.text)}>
-      <div className="flex items-center gap-1.5 text-[12px] font-semibold"><span className={cx('size-1.5 shrink-0 rounded-full', st.dot)} /><span className="truncate">{titleOf(item)}</span></div>
+    <button onClick={onClick} className={cx('w-full rounded-md px-3 py-2 text-left', st.bg, st.text)}>
+      <div className="flex items-center gap-1.5 text-[12px] font-bold"><span className={cx('diamond size-[6px]', st.dot)} /><span className="truncate">{titleOf(item)}</span></div>
       <div className="mt-0.5 text-[11px] opacity-80">{item.allDay ? 'All day' : `${fmtTime(item.start)} – ${fmtTime(item.end)}`}{detailed && item.data?.location ? ` · ${item.data.location}` : ''}</div>
       {detailed && item.data?.description && <p className="mt-1 text-[12px] opacity-90">{item.data.description}</p>}
     </button>
@@ -280,7 +280,7 @@ function EventModal({ event, onClose }) {
         <Field label="Title" required className="sm:col-span-2"><Input value={form.title || ''} onChange={set('title')} required /></Field>
         <Field label="Type"><Select value={form.type || 'meeting'} onChange={set('type')} options={EVENT_TYPES.filter((t) => isAdmin || t.value !== 'holiday')} /></Field>
         <Field label="Location / link"><Input value={form.location || ''} onChange={set('location')} placeholder="Conference room / Meet link" /></Field>
-        <label className="flex items-center gap-2 text-[13px] sm:col-span-2"><input type="checkbox" className="size-4 accent-navy-800" checked={!!form.allDay} onChange={setAllDay} /> All-day event</label>
+        <label className="flex items-center gap-2 text-[13px] sm:col-span-2"><input type="checkbox" className="size-4" checked={!!form.allDay} onChange={setAllDay} /> All-day event</label>
         <Field label="Starts" required><Input type={form.allDay ? 'date' : 'datetime-local'} value={form.start || ''} onChange={set('start')} required /></Field>
         <Field label="Ends" required><Input type={form.allDay ? 'date' : 'datetime-local'} value={form.end || ''} min={form.start} onChange={set('end')} required /></Field>
         <Field label="Who is it for?" className="sm:col-span-2">
@@ -288,12 +288,12 @@ function EventModal({ event, onClose }) {
         </Field>
         {form.audience === 'department' && isAdmin && (
           <div className="flex flex-wrap gap-2 sm:col-span-2">
-            {depts.map((d) => <button type="button" key={d._id} onClick={() => toggle('departments', d._id)} className={cx('rounded-full border px-3 py-1 text-[12.5px]', form.departments?.includes(d._id) ? 'border-navy-700 bg-navy-900 text-white' : 'border-line')}>{d.name}</button>)}
+            {depts.map((d) => <button type="button" key={d._id} onClick={() => toggle('departments', d._id)} className="chip" data-on={!!form.departments?.includes(d._id)}>{d.name}</button>)}
           </div>
         )}
         {form.audience === 'users' && (
           <div className="flex max-h-36 flex-wrap gap-2 overflow-y-auto sm:col-span-2">
-            {userOptions(users).map((u) => <button type="button" key={u.value} onClick={() => toggle('attendees', u.value)} className={cx('rounded-full border px-3 py-1 text-[12.5px]', form.attendees?.includes(u.value) ? 'border-[#257de0] bg-blue-50 text-blue-800' : 'border-line')}>{u.label.split(' · ')[0]}</button>)}
+            {userOptions(users).map((u) => <button type="button" key={u.value} onClick={() => toggle('attendees', u.value)} className="chip" data-on={!!form.attendees?.includes(u.value)}>{u.label.split(' · ')[0]}</button>)}
           </div>
         )}
         <Field label="Description" className="sm:col-span-2"><Textarea rows={3} value={form.description || ''} onChange={set('description')} /></Field>

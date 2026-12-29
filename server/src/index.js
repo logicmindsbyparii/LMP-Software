@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import http from 'http';
+import os from 'os';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -12,6 +13,7 @@ import { errorHandler, notFound } from './middleware/error.js';
 import { initRealtime } from './utils/realtime.js';
 import { startScheduler } from './utils/scheduler.js';
 import { ensureSeed } from './utils/seed.js';
+import { applyTeams } from './utils/teams.js';
 
 import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
@@ -70,8 +72,16 @@ initRealtime(server);
 
 await connectDB();
 await ensureSeed();
+await applyTeams();
 startScheduler();
-server.listen(env.port, () => console.log(`[api] listening on http://localhost:${env.port}`));
+server.listen(env.port, () => {
+  console.log(`[api] listening on http://localhost:${env.port}`);
+  if (!fs.existsSync(clientDist)) return;
+  const lan = Object.entries(os.networkInterfaces()).flatMap(([name, list]) => list.map((n) => ({ ...n, name }))).filter((n) => n.family === 'IPv4' && !n.internal && /^(192\.168|10\.|172\.(1[6-9]|2\d|3[01]))/.test(n.address));
+  console.log(`\n  This computer:            http://localhost:${env.port}`);
+  lan.forEach((n) => console.log(`  Phones on the same Wi-Fi: http://${n.address}:${env.port}   (${n.name})`));
+  console.log('');
+});
 
 const shutdown = async () => {
   server.close();

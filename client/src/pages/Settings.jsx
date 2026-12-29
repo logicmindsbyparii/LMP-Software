@@ -42,20 +42,20 @@ export default function Settings() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl">
-      <PageHeader title="Profile & settings" />
-      <div className="grid gap-6 lg:grid-cols-2">
+    <div className="mx-auto max-w-5xl">
+      <PageHeader title="Profile and settings" subtitle="Keep your contact details and password up to date." />
+      <div className="grid gap-6 lg:grid-cols-[1.25fr_1fr]">
         <Card>
           <CardHeader icon={UserRound} title="My profile" subtitle="Name, role and schedule are managed by your administrator" />
           <div className="space-y-5 px-5 pb-5">
-            <div className="flex items-center gap-4">
-              <Avatar user={{ ...user, avatar }} size={64} />
-              <div className="space-y-1">
+            <div className="flex items-center gap-5 well p-4">
+              <Avatar user={{ ...user, avatar }} size={84} className="ring-4 ring-surface" />
+              <div className="space-y-1.5">
                 <FileUpload compact multiple={false} accept="image/*" label="Change photo" value={[]} onChange={(f) => f[0] && setAvatar(f[0].url)} />
                 {avatar && <button onClick={() => setAvatar('')} className="text-[12px] text-muted hover:text-red-600">Remove photo</button>}
               </div>
             </div>
-            <dl className="grid grid-cols-2 gap-4">
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-5">
               <KeyValue label="Name">{user.name}</KeyValue>
               <KeyValue label="Employee ID">{user.employeeId}</KeyValue>
               <KeyValue label="Email">{user.email}</KeyValue>

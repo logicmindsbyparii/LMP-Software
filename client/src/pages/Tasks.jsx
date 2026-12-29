@@ -6,12 +6,12 @@ import { api, errMsg } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useApi } from '../hooks/useApi';
 import { useDirectory, useProjectList, userOptions } from '../hooks/useLookups';
-import { Avatar, Badge, Button, Card, EmptyState, ErrorState, PageHeader, PageLoader, SearchInput, Segmented, Select, StatusBadge, cx } from '../components/ui';
+import { Avatar, Badge, Button, Card, EmptyState, ErrorState, PageHeader, PageLoader, Table, SearchInput, Segmented, Select, StatusBadge, cx } from '../components/ui';
 import { TaskCard, TaskDrawer, TaskFormModal } from '../components/TaskViews';
 import { EMPLOYEE_TASK_STATUSES, TASK_PRIORITIES, TASK_STATUSES, TASK_TYPES } from '../lib/constants';
 import { dueInfo, fmtDate } from '../lib/format';
 
-const COLUMN_ACCENT = { 'Not Started': 'bg-gray-400', Assigned: 'bg-[#6a4ce2]', 'In Progress': 'bg-[#257de0]', 'Under Review': 'bg-[#ee7fac]', 'On Hold': 'bg-[#f2a600]', Delayed: 'bg-[#ec4647]', Completed: 'bg-[#008a17]' };
+const COLUMN_ACCENT = { 'Not Started': 'bg-gray-400', Assigned: 'bg-[#6a4ce2]', 'In Progress': 'bg-brand-500', 'Under Review': 'bg-[#ee7fac]', 'On Hold': 'bg-[#f2a600]', Delayed: 'bg-[#ec4647]', Completed: 'bg-[#008a17]' };
 const BOARD_ORDER = ['Assigned', 'Not Started', 'In Progress', 'Under Review', 'On Hold', 'Delayed', 'Completed'];
 
 export default function Tasks() {
@@ -87,17 +87,17 @@ export default function Tasks() {
       <Card className="mb-5 p-3">
         <div className="flex flex-wrap items-center gap-2">
           <SearchInput value={q} onChange={setQ} placeholder="Search tasks…" className="w-full sm:w-64" />
-          <Select value={filters.status} onChange={(e) => setFilter('status', e.target.value)} className="w-40" placeholder="All statuses" options={TASK_STATUSES} />
-          {isStaff && <Select value={filters.assignee} onChange={(e) => setFilter('assignee', e.target.value)} className="w-44" placeholder="All employees" options={userOptions(users, { department: user.role === 'manager' ? user.department?._id : undefined })} />}
-          <Select value={filters.project} onChange={(e) => setFilter('project', e.target.value)} className="w-44" placeholder="All projects" options={projects.map((p) => ({ value: p._id, label: p.name }))} />
-          <Select value={filters.priority} onChange={(e) => setFilter('priority', e.target.value)} className="w-36" placeholder="Any priority" options={TASK_PRIORITIES} />
-          <Select value={filters.type} onChange={(e) => setFilter('type', e.target.value)} className="w-36" placeholder="Any type" options={TASK_TYPES} />
+          <Select value={filters.status} onChange={(e) => setFilter('status', e.target.value)} className="w-40 max-sm:w-[calc(50%-4px)]" placeholder="All statuses" options={TASK_STATUSES} />
+          {isStaff && <Select value={filters.assignee} onChange={(e) => setFilter('assignee', e.target.value)} className="w-44 max-sm:w-[calc(50%-4px)]" placeholder="All employees" options={userOptions(users, { department: user.role === 'manager' ? user.department?._id : undefined })} />}
+          <Select value={filters.project} onChange={(e) => setFilter('project', e.target.value)} className="w-44 max-sm:w-[calc(50%-4px)]" placeholder="All projects" options={projects.map((p) => ({ value: p._id, label: p.name }))} />
+          <Select value={filters.priority} onChange={(e) => setFilter('priority', e.target.value)} className="w-36 max-sm:w-[calc(50%-4px)]" placeholder="Any priority" options={TASK_PRIORITIES} />
+          <Select value={filters.type} onChange={(e) => setFilter('type', e.target.value)} className="w-36 max-sm:w-[calc(50%-4px)]" placeholder="Any type" options={TASK_TYPES} />
           <Button variant={filters.overdue ? 'danger' : 'secondary'} size="md" icon={AlertTriangle} onClick={() => setFilter('overdue', filters.overdue ? '' : 'true')}>Overdue</Button>
         </div>
         {activeFilters.length > 0 && (
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             {activeFilters.map(([k, v]) => (
-              <button key={k} onClick={() => setFilter(k, '')} className="inline-flex items-center gap-1 rounded-full bg-navy-50 px-2.5 py-1 text-[12px] font-medium text-navy-800 hover:bg-navy-100">
+              <button key={k} onClick={() => setFilter(k, '')} className="inline-flex items-center gap-1 rounded-md bg-brand-600 px-2.5 py-1.5 text-[12px] font-bold text-white hover:bg-brand-700">
                 {nameOf(k, v)} <X className="size-3" />
               </button>
             ))}
@@ -128,7 +128,7 @@ function Board({ tasks, onOpen, onMove, statusFilter }) {
   const [dragOver, setDragOver] = useState(null);
   const columns = statusFilter ? [statusFilter] : BOARD_ORDER.filter((s) => s !== 'Not Started' || tasks.some((t) => t.status === 'Not Started'));
   return (
-    <div className="-mx-4 flex gap-4 overflow-x-auto px-4 pb-4 scrollbar-thin sm:mx-0 sm:px-0">
+    <div className="-mx-4 flex gap-5 overflow-x-auto px-4 pt-3 pb-6 max-sm:snap-x max-sm:snap-mandatory scrollbar-thin">
       {columns.map((status) => {
         const list = tasks.filter((t) => t.status === status);
         return (
@@ -142,20 +142,20 @@ function Board({ tasks, onOpen, onMove, statusFilter }) {
               const t = tasks.find((x) => x._id === e.dataTransfer.getData('text/plain'));
               if (t) onMove(t, status);
             }}
-            className={cx('flex w-[290px] shrink-0 flex-col rounded-xl border bg-gray-50/70 transition-colors', dragOver === status ? 'border-navy-300 bg-navy-50/60' : 'border-line')}
+            className={cx('flex w-[300px] shrink-0 max-sm:w-[84vw] max-sm:snap-center flex-col rounded-lg transition-[background-color,box-shadow] duration-200', dragOver === status ? 'nm-inset ring-2 ring-brand-500' : 'nm-inset')}
           >
-            <div className="flex items-center gap-2 px-3 py-2.5">
-              <span className={cx('size-2 rounded-full', COLUMN_ACCENT[status])} />
-              <span className="text-[13px] font-semibold">{status}</span>
-              <span className="ml-auto rounded-full bg-white px-2 py-0.5 text-[11.5px] font-medium text-gray-600 ring-1 ring-line">{list.length}</span>
+            <div className="flex items-center gap-2.5 px-4 pt-4 pb-3">
+              <span className={cx('diamond size-2.5', COLUMN_ACCENT[status])} />
+              <span className="font-display text-[14.5px] font-bold tracking-[-0.02em]">{status}</span>
+              <span className="figure ml-auto text-[16px] text-gray-600">{list.length}</span>
             </div>
-            <div className="flex max-h-[calc(100vh-320px)] min-h-24 flex-col gap-2 overflow-y-auto px-2 pb-2 scrollbar-thin">
+            <div className="flex max-h-[calc(100vh-320px)] min-h-24 flex-col gap-4 overflow-y-auto px-3.5 pt-2 pb-4 scrollbar-thin">
               {list.map((t) => (
                 <div key={t._id} draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', t._id)}>
                   <TaskCard task={t} onOpen={onOpen} />
                 </div>
               ))}
-              {!list.length && <p className="py-6 text-center text-[12px] text-gray-400">Drop tasks here</p>}
+              {!list.length && <p className="rounded-md border-[1.5px] border-dashed border-gray-300 py-7 text-center text-[12.5px] text-muted">Drop tasks here</p>}
             </div>
           </div>
         );
@@ -168,7 +168,7 @@ function TaskTable({ tasks, onOpen }) {
   return (
     <Card className="overflow-hidden">
       <div className="overflow-x-auto scrollbar-thin">
-        <table className="table">
+        <Table>
           <thead>
             <tr><th>Task</th><th>Assignee</th><th>Project</th><th>Priority</th><th>Status</th><th>Deadline</th><th className="text-right">Est / Actual</th></tr>
           </thead>
@@ -178,20 +178,20 @@ function TaskTable({ tasks, onOpen }) {
               return (
                 <tr key={t._id} className="cursor-pointer" onClick={() => onOpen(t)}>
                   <td className="max-w-[340px]">
-                    <div className="truncate font-medium">{t.title}</div>
-                    <div className="text-[11.5px] text-muted">{t.type} · assigned {fmtDate(t.assignedDate, 'dd MMM')}</div>
+                    <div className="truncate font-bold">{t.title}</div>
+                    <div className="text-[12px] text-muted">{t.type} · assigned {fmtDate(t.assignedDate, 'dd MMM')}</div>
                   </td>
                   <td><span className="flex items-center gap-2 whitespace-nowrap"><Avatar user={t.assignee} size={24} />{t.assignee?.name}</span></td>
                   <td className="max-w-[180px] truncate text-muted">{t.project?.name || '—'}</td>
                   <td><StatusBadge status={t.priority} /></td>
                   <td><StatusBadge status={t.status} /></td>
-                  <td className={cx('whitespace-nowrap text-[12.5px]', due.tone === 'danger' ? 'font-medium text-red-600' : due.tone === 'warn' ? 'text-amber-700' : 'text-muted')}>{due.label}</td>
+                  <td className={cx('whitespace-nowrap text-[12.5px]', due.tone === 'danger' ? 'font-bold text-red-600' : due.tone === 'warn' ? 'text-amber-700' : 'text-muted')}>{due.label}</td>
                   <td className="text-right whitespace-nowrap text-muted tabular">{t.estimatedHours || 0}h / <span className={cx(t.actualHours > t.estimatedHours && t.estimatedHours ? 'text-red-600' : 'text-ink')}>{t.actualHours || 0}h</span></td>
                 </tr>
               );
             })}
           </tbody>
-        </table>
+        </Table>
       </div>
       <div className="border-t border-line px-4 py-2.5 text-[12px] text-muted">{tasks.length} task{tasks.length === 1 ? '' : 's'}{tasks.some((t) => t.comments?.length) && <Badge tone="gray" className="ml-2">Click a row for details & comments</Badge>}</div>
     </Card>

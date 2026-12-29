@@ -6,7 +6,9 @@ import { api, errMsg } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useApi } from '../hooks/useApi';
 import { useDepartments, useDirectory } from '../hooks/useLookups';
-import { AvatarStack, Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, PageHeader, PageLoader, Progress, SearchInput, Select, StatusBadge, Tabs, Textarea, cx } from '../components/ui';
+import { AvatarStack, Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, PageHeader, PageLoader, SearchInput, Select, StatusBadge, Tabs, Textarea, cx } from '../components/ui';
+import { Dial } from '../components/Dial';
+import { tiltHandlers } from '../lib/motion';
 import FileUpload from '../components/FileUpload';
 import { PROJECT_CATEGORIES, PROJECT_STATUSES } from '../lib/constants';
 import { dueInfo, fmtDate, toInputDate } from '../lib/format';
@@ -44,7 +46,7 @@ export default function Projects() {
         subtitle="Every client project, its team, progress and deadline"
         actions={isAdmin && <Button icon={Plus} onClick={() => setEditing({})}>New project</Button>}
       />
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div className="mb-5 flex flex-wrap items-center gap-2">
         <SearchInput value={q} onChange={setQ} placeholder="Search project or client…" className="w-full sm:w-72" />
         <Select value={category} onChange={(e) => setCategory(e.target.value)} className="w-56" placeholder="All categories" options={PROJECT_CATEGORIES} />
       </div>
@@ -57,7 +59,7 @@ export default function Projects() {
       ) : shown.length === 0 ? (
         <Card><EmptyState icon={FolderKanban} title={`No ${tab === 'All' ? '' : tab.toLowerCase()} projects`} action={isAdmin && <Button icon={Plus} onClick={() => setEditing({})}>Create project</Button>} /></Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
           {shown.map((p) => <ProjectCard key={p._id} p={p} />)}
         </div>
       )}
@@ -68,36 +70,24 @@ export default function Projects() {
 
 function ProjectCard({ p }) {
   const due = dueInfo(p.deadline, p.status === 'Completed' ? 'Completed' : '');
+  const late = p.taskStats.overdue > 0;
   return (
-    <Link to={`/projects/${p._id}`} className="card group flex flex-col p-5 transition-all hover:-translate-y-0.5 hover:border-navy-200 hover:shadow-pop">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[11.5px] font-medium tracking-wide text-muted uppercase">{p.category}</p>
-          <h3 className="mt-1 truncate text-[15.5px] font-semibold group-hover:text-navy-800">{p.name}</h3>
-          <p className="truncate text-[12.5px] text-muted">{p.client || 'Internal'}</p>
+    <Link to={`/projects/${p._id}`} {...tiltHandlers} className="card tilt group relative flex flex-col overflow-hidden hover:shadow-lift">
+      <div className="flex flex-1 gap-5 p-6">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex flex-wrap items-center gap-2"><StatusBadge status={p.status} />{late && <Badge tone="red">{p.taskStats.overdue} overdue</Badge>}</div>
+          <h3 className="mt-3 text-[20px] leading-tight font-bold tracking-[-0.035em] text-balance transition-colors group-hover:text-brand-700">{p.name}</h3>
+          <p className="mt-1.5 text-[13.5px] text-muted">{p.client || 'Internal'}, {p.category.toLowerCase() === 'seo' ? 'SEO' : p.category}</p>
+          {p.departments?.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{p.departments.map((d) => <Badge key={d._id} tone="slate">{d.name}</Badge>)}</div>}
+          <p className="mt-auto pt-5 text-[13px] font-semibold text-muted">{p.taskStats.completed} of {p.taskStats.total} tasks done, {p.taskStats.inProgress} active</p>
         </div>
-        <StatusBadge status={p.status} />
+        <Dial value={p.progress} tone={p.status === 'Completed' ? 'green' : late ? 'amber' : 'brand'} size={112} className="self-center" label={`${p.progress}% complete`} />
       </div>
-      <div className="mt-4">
-        <div className="mb-1.5 flex justify-between text-[12px]"><span className="text-muted">Progress</span><span className="font-semibold tabular">{p.progress}%</span></div>
-        <Progress value={p.progress} tone={p.status === 'Completed' ? 'green' : p.taskStats.overdue ? 'amber' : 'navy'} />
-      </div>
-      <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-        {[['Tasks', `${p.taskStats.completed}/${p.taskStats.total}`], ['Active', p.taskStats.inProgress], ['Overdue', p.taskStats.overdue]].map(([k, v]) => (
-          <div key={k} className="rounded-lg bg-gray-50 py-1.5">
-            <div className={cx('text-[14px] font-semibold tabular', k === 'Overdue' && v > 0 && 'text-red-600')}>{v}</div>
-            <div className="text-[11px] text-muted">{k}</div>
-          </div>
-        ))}
-      </div>
-      <div className="mt-4 flex items-center justify-between border-t border-line pt-3">
-        <AvatarStack users={p.members} max={4} size={26} />
-        <span className={cx('flex items-center gap-1 text-[12px] font-medium', due.tone === 'danger' ? 'text-red-600' : due.tone === 'warn' ? 'text-amber-700' : 'text-muted')}>
-          <CalendarClock className="size-3.5" /> {p.deadline ? due.label : 'No deadline'}
+      <div className="flex items-center justify-between gap-3 border-t border-line px-6 py-3.5">
+        <AvatarStack users={p.members} max={5} size={28} />
+        <span className={cx('flex items-center gap-1.5 text-[12.5px] font-bold', due.tone === 'danger' ? 'text-red-600' : due.tone === 'warn' ? 'text-amber-800' : 'text-muted')}>
+          <CalendarClock className="size-4" /> {p.deadline ? due.label : 'No deadline'}
         </span>
-      </div>
-      <div className="mt-2 flex flex-wrap gap-1">
-        {(p.departments || []).map((d) => <Badge key={d._id} tone="slate">{d.name}</Badge>)}
       </div>
     </Link>
   );
@@ -171,7 +161,7 @@ export function ProjectFormModal({ project, onClose, onSaved }) {
           <span className="label">Assigned departments</span>
           <div className="flex flex-wrap gap-2">
             {depts.map((d) => (
-              <button type="button" key={d._id} disabled={disabled} onClick={() => toggle('departments', d._id)} className={cx('rounded-full border px-3 py-1 text-[12.5px] font-medium transition-colors', form.departments.includes(d._id) ? 'border-navy-700 bg-navy-900 text-white' : 'border-line bg-white text-gray-700 hover:border-gray-300')}>
+              <button type="button" key={d._id} disabled={disabled} onClick={() => toggle('departments', d._id)} className="chip" data-on={!!form.departments.includes(d._id)}>
                 {d.name}
               </button>
             ))}
@@ -181,7 +171,7 @@ export function ProjectFormModal({ project, onClose, onSaved }) {
           <span className="label"><Users className="mr-1 inline size-3.5" />Assigned employees ({form.members.length})</span>
           <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto rounded-lg border border-line p-2 scrollbar-thin">
             {people.map((u) => (
-              <button type="button" key={u._id} onClick={() => toggle('members', u._id)} className={cx('rounded-full border px-3 py-1 text-[12.5px] transition-colors', form.members.includes(u._id) ? 'border-[#257de0] bg-blue-50 font-medium text-blue-800' : 'border-line text-gray-700 hover:border-gray-300')}>
+              <button type="button" key={u._id} onClick={() => toggle('members', u._id)} className="chip" data-on={!!form.members.includes(u._id)}>
                 {u.name}
               </button>
             ))}
@@ -189,13 +179,13 @@ export function ProjectFormModal({ project, onClose, onSaved }) {
         </div>
         <div className="flex items-center gap-3 sm:col-span-2">
           <label className="flex items-center gap-2 text-[13px]">
-            <input type="checkbox" checked={form.autoProgress} onChange={set('autoProgress')} className="size-4 accent-navy-800" />
+            <input type="checkbox" checked={form.autoProgress} onChange={set('autoProgress')} className="size-4" />
             Calculate progress automatically from completed tasks
           </label>
         </div>
         {!form.autoProgress && (
           <Field label={`Manual progress: ${form.progress}%`} className="sm:col-span-2">
-            <input type="range" min="0" max="100" step="5" value={form.progress} onChange={set('progress')} className="w-full accent-navy-800" />
+            <input type="range" min="0" max="100" step="5" value={form.progress} onChange={set('progress')} className="w-full" />
           </Field>
         )}
         <Field label="Project documents" className="sm:col-span-2"><FileUpload value={form.documents} onChange={set('documents')} /></Field>

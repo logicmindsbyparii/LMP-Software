@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Coffee, LogIn, LogOut, Play, Timer } from 'lucide-react';
+import { Coffee, LogIn, LogOut, Play } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api, errMsg } from '../api/client';
 import { useApi, useTick } from '../hooks/useApi';
 import { fmtHHMM, fmtMinutes, fmtTime } from '../lib/format';
+import { Dial } from './Dial';
 import { Button, Card, StatusBadge, cx, useConfirm } from './ui';
 
 function liveMinutes(rec) {
@@ -47,40 +48,28 @@ export default function CheckInPanel({ compact }) {
   };
 
   return (
-    <Card className={cx('overflow-hidden', compact ? '' : '')}>
-      <div className="relative bg-gradient-to-br from-navy-900 to-navy-700 px-5 py-5 text-white">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-[12.5px] text-navy-200">Today's shift</p>
-            <p className="mt-0.5 text-[17px] font-semibold">{schedule ? `${fmtHHMM(schedule.start)} – ${fmtHHMM(schedule.end)}` : '—'}</p>
-          </div>
-          <span className={cx('rounded-full px-2.5 py-1 text-[11.5px] font-medium ring-1 ring-inset', {
-            idle: 'bg-white/10 ring-white/20 text-navy-100',
-            working: 'bg-emerald-400/15 ring-emerald-300/40 text-emerald-200',
-            break: 'bg-amber-400/15 ring-amber-300/40 text-amber-200',
-            done: 'bg-white/10 ring-white/20 text-navy-100',
-          }[state])}>
-            {{ idle: 'Not checked in', working: '● Working', break: 'On break', done: 'Checked out' }[state]}
-          </span>
+    <Card className={cx('flex flex-col overflow-hidden', compact && 'h-fit')}>
+      <div className="deck flex flex-1 items-center justify-between gap-4 overflow-hidden px-6 pt-6 pb-5">
+        <div className="flex h-full min-w-0 flex-col">
+          <p className="flex items-center gap-2 text-[13px] font-bold">
+            <span className={cx('diamond size-2', { idle: 'bg-white/50', working: 'bg-white', break: 'bg-amber-300', done: 'bg-brand-300' }[state])} />
+            {{ idle: 'Not checked in', working: 'Working', break: 'On break', done: 'Checked out' }[state]}
+          </p>
+          <p className="figure mt-auto pt-6 text-[40px] leading-none whitespace-nowrap">{fmtMinutes(worked)}</p>
+          <p className="mt-2.5 text-[13.5px] font-semibold text-brand-50">of {fmtMinutes(expected)} today</p>
+          <p className="text-[13.5px] text-brand-100">{schedule ? `Shift ${fmtHHMM(schedule.start)} to ${fmtHHMM(schedule.end)}` : 'No shift set'}</p>
         </div>
-        <div className="mt-5 flex items-end gap-2">
-          <Timer className="mb-1 size-5 text-navy-300" />
-          <span className="text-[34px] leading-none font-semibold tracking-tight tabular">{fmtMinutes(worked)}</span>
-          <span className="mb-1 text-[12.5px] text-navy-300">/ {fmtMinutes(expected)}</span>
-        </div>
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/15">
-          <div className="h-full rounded-full bg-[#5aa2f0] transition-all duration-700" style={{ width: `${pct}%` }} />
-        </div>
+        <Dial onDark tone={state === 'break' ? 'sun' : 'light'} value={pct} size={124} label={`${Math.round(pct)}% of the shift worked`} />
       </div>
-      <div className="grid grid-cols-3 divide-x divide-line border-b border-line text-center">
+      <div className="grid grid-cols-3 divide-x divide-line border-b border-line">
         {[
           ['Check in', rec?.checkIn ? fmtTime(rec.checkIn) : '—'],
           ['Breaks', fmtMinutes((rec?.breaks || []).reduce((s, b) => s + ((b.end ? new Date(b.end) : new Date()) - new Date(b.start)) / 60000, 0))],
           ['Check out', rec?.checkOut ? fmtTime(rec.checkOut) : '—'],
         ].map(([k, v]) => (
-          <div key={k} className="px-2 py-3">
-            <div className="text-[11px] tracking-wide text-muted uppercase">{k}</div>
-            <div className="mt-0.5 text-[13.5px] font-semibold tabular">{v}</div>
+          <div key={k} className="px-4 py-3.5">
+            <div className="text-[12px] font-semibold text-muted">{k}</div>
+            <div className="mt-0.5 text-[14.5px] font-bold tabular">{v}</div>
           </div>
         ))}
       </div>

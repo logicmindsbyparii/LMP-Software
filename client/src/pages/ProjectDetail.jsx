@@ -5,7 +5,8 @@ import toast from 'react-hot-toast';
 import { api, errMsg } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useApi } from '../hooks/useApi';
-import { Avatar, Badge, Button, Card, CardHeader, EmptyState, ErrorState, KeyValue, PageLoader, Progress, StatusBadge, UserCell, cx, useConfirm } from '../components/ui';
+import { Avatar, Badge, Button, Card, CardHeader, EmptyState, ErrorState, KeyValue, PageLoader, Table, StatusBadge, UserCell, cx, useConfirm } from '../components/ui';
+import { Dial } from '../components/Dial';
 import { AttachmentList } from '../components/FileUpload';
 import { Donut } from '../components/charts';
 import { TaskDrawer, TaskFormModal } from '../components/TaskViews';
@@ -50,38 +51,39 @@ export default function ProjectDetail() {
   return (
     <div className="space-y-6">
       <div>
-        <Link to="/projects" className="mb-3 inline-flex items-center gap-1 text-[12.5px] font-medium text-muted hover:text-ink"><ArrowLeft className="size-3.5" /> Projects</Link>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-[22px] font-semibold tracking-tight">{p.name}</h1>
-              <StatusBadge status={p.status} />
+        <Link to="/projects" className="mb-3 inline-flex items-center gap-1 text-[12.5px] font-bold text-muted hover:text-ink"><ArrowLeft className="size-3.5" /> Projects</Link>
+        <section className="deck overflow-hidden rounded-xl">
+          <div className="flex flex-col-reverse gap-6 px-6 pt-7 pb-7 sm:flex-row sm:px-8">
+            <div className="flex min-w-0 flex-1 flex-col">
+              <div className="flex flex-wrap items-center gap-2"><StatusBadge status={p.status} />{p.taskStats.overdue > 0 && <Badge tone="red">{p.taskStats.overdue} overdue</Badge>}</div>
+              <h1 className="display mt-3 text-[32px] leading-[1.05] text-balance sm:text-[44px]">{p.name}</h1>
+              <p className="mt-2 text-[15px] text-brand-50">{p.client || 'Internal'}, {p.category}</p>
+              <div className="mt-auto flex flex-wrap gap-2 pt-8">
+                {isStaff && <Button variant="light" icon={Plus} onClick={() => setAdding(true)}>Add task</Button>}
+                {isStaff && <Button variant="glass" icon={Pencil} onClick={() => setEditing(p)}>Edit</Button>}
+                {isAdmin && <Button variant="glass" icon={Trash2} onClick={remove}>Delete</Button>}
+              </div>
             </div>
-            <p className="mt-1 text-[13.5px] text-muted">{p.client || 'Internal'} · {p.category}</p>
+            <div className="flex items-center gap-5 sm:flex-col sm:justify-center">
+              <Dial onDark tone={p.taskStats.overdue ? 'sun' : 'light'} value={p.progress} size={148} label={`${p.progress}% complete`} />
+              <p className="max-w-[22ch] text-[13.5px] font-semibold text-brand-50 sm:text-center">{p.autoProgress ? `${p.taskStats.completed} of ${p.taskStats.total} tasks completed` : 'Progress set manually'}</p>
+            </div>
           </div>
-          <div className="flex gap-2">
-            {isAdmin && <Button variant="ghost" icon={Trash2} className="text-red-600 hover:bg-red-50" onClick={remove}>Delete</Button>}
-            {isStaff && <Button variant="secondary" icon={Pencil} onClick={() => setEditing(p)}>Edit</Button>}
-            {isStaff && <Button icon={Plus} onClick={() => setAdding(true)}>Add task</Button>}
-          </div>
-        </div>
+        </section>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="p-5 lg:col-span-2">
-          <div className="mb-2 flex items-center justify-between text-[13px]"><span className="font-semibold">Overall progress</span><span className="font-semibold tabular">{p.progress}%</span></div>
-          <Progress value={p.progress} tone={p.status === 'Completed' ? 'green' : 'navy'} />
-          <p className="mt-1.5 text-[11.5px] text-muted">{p.autoProgress ? `Calculated from ${p.taskStats.completed} of ${p.taskStats.total} tasks completed` : 'Set manually'}</p>
-          {p.description && <p className="mt-5 text-[13.5px] leading-relaxed whitespace-pre-wrap text-gray-700">{p.description}</p>}
-          <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-line pt-5 sm:grid-cols-4">
+      <div className="grid items-start gap-6 lg:grid-cols-3">
+        <Card className="p-6 lg:col-span-2">
+          {p.description && <p className="mb-6 max-w-[70ch] text-[15px] leading-relaxed whitespace-pre-wrap text-gray-700">{p.description}</p>}
+          <dl className={cx('grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-4', p.description && 'border-t border-line pt-6')}>
             <KeyValue label="Start date">{p.startDate && fmtDate(p.startDate)}</KeyValue>
-            <KeyValue label="Deadline">{p.deadline && <span className={cx(dueInfo(p.deadline, p.status === 'Completed' ? 'Completed' : '').tone === 'danger' && 'text-red-600')}>{fmtDate(p.deadline)} · {dueInfo(p.deadline, p.status === 'Completed' ? 'Completed' : '').label}</span>}</KeyValue>
+            <KeyValue label="Deadline">{p.deadline && <span className={cx(dueInfo(p.deadline, p.status === 'Completed' ? 'Completed' : '').tone === 'danger' && 'text-red-600')}>{fmtDate(p.deadline)} {p.status !== 'Completed' && ['danger', 'warn'].includes(dueInfo(p.deadline).tone) && ` (${dueInfo(p.deadline).label.toLowerCase()})`}</span>}</KeyValue>
             <KeyValue label="Lead">{p.lead && <span className="flex items-center gap-1.5"><Avatar user={p.lead} size={20} />{p.lead.name}</span>}</KeyValue>
             <KeyValue label="Budget">{p.budget ? `₹${Number(p.budget).toLocaleString('en-IN')}` : null}</KeyValue>
             <KeyValue label="Departments">{p.departments?.length ? p.departments.map((d) => d.name).join(', ') : null}</KeyValue>
             <KeyValue label="Estimated hours">{Math.round(p.taskStats.estimated)}</KeyValue>
             <KeyValue label="Actual hours">{Math.round(p.taskStats.actual)}</KeyValue>
-            <KeyValue label="Overdue tasks"><span className={cx(p.taskStats.overdue && 'font-semibold text-red-600')}>{p.taskStats.overdue}</span></KeyValue>
+            <KeyValue label="Overdue tasks"><span className={cx(p.taskStats.overdue && 'font-bold text-red-600')}>{p.taskStats.overdue}</span></KeyValue>
           </dl>
         </Card>
         <Card>
@@ -97,14 +99,14 @@ export default function ProjectDetail() {
             <EmptyState compact title="No tasks yet" action={isStaff && <Button size="sm" icon={Plus} onClick={() => setAdding(true)}>Add task</Button>} />
           ) : (
             <div className="overflow-x-auto scrollbar-thin">
-              <table className="table">
+              <Table>
                 <thead><tr><th>Task</th><th>Assignee</th><th>Status</th><th>Deadline</th><th className="text-right">Hours</th></tr></thead>
                 <tbody>
                   {p.tasks.map((t) => {
                     const due = dueInfo(t.deadline, t.status);
                     return (
                       <tr key={t._id} className="cursor-pointer" onClick={() => setOpenTask(t._id)}>
-                        <td><div className="font-medium">{t.title}</div><div className="text-[11.5px] text-muted">{t.type} · {t.priority}</div></td>
+                        <td><div className="font-bold">{t.title}</div><div className="text-[12px] text-muted">{t.type} · {t.priority}</div></td>
                         <td><span className="flex items-center gap-2 whitespace-nowrap"><Avatar user={t.assignee} size={22} />{t.assignee?.name}</span></td>
                         <td><StatusBadge status={t.status} /></td>
                         <td className={cx('text-[12.5px] whitespace-nowrap', due.tone === 'danger' ? 'text-red-600' : 'text-muted')}>{due.label}</td>
@@ -113,7 +115,7 @@ export default function ProjectDetail() {
                     );
                   })}
                 </tbody>
-              </table>
+              </Table>
             </div>
           )}
         </Card>

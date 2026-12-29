@@ -6,8 +6,9 @@ import { api, errMsg } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useApi } from '../hooks/useApi';
 import { useDepartments } from '../hooks/useLookups';
-import { Avatar, Badge, Button, Card, EmptyState, ErrorState, Field, IconButton, Input, Modal, PageHeader, PageLoader, SearchInput, Segmented, Select, UserCell, cx, useConfirm } from '../components/ui';
+import { Avatar, Badge, Button, Card, EmptyState, ErrorState, Field, IconButton, Input, Modal, PageHeader, PageLoader, Table, SearchInput, Segmented, Select, UserCell, cx, useConfirm } from '../components/ui';
 import FileUpload from '../components/FileUpload';
+import { tiltHandlers } from '../lib/motion';
 import { DAYS, fmtDate, fmtHHMM, toInputDate } from '../lib/format';
 
 const STATUS_TONE = { active: 'green', inactive: 'gray', 'on-leave': 'violet', terminated: 'red' };
@@ -44,7 +45,7 @@ export default function Employees() {
 
   return (
     <div>
-      <PageHeader title="Employees" subtitle={`${data?.length ?? '—'} people · profiles, schedules, roles and access`} actions={isAdmin && <Button icon={UserPlus} onClick={() => setEditing({})}>Add employee</Button>} />
+      <PageHeader title="Employees" subtitle={`${data?.length ?? '—'} people, with their profiles, schedules, roles and access`} actions={isAdmin && <Button icon={UserPlus} onClick={() => setEditing({})}>Add employee</Button>} />
       <Card className="mb-5 flex flex-wrap items-center gap-2 p-3">
         <SearchInput value={q} onChange={setQ} placeholder="Search name, ID, email…" className="w-full sm:w-72" />
         {isAdmin && <Select value={department} onChange={(e) => setDepartment(e.target.value)} className="w-48" placeholder="All departments" options={depts.map((d) => ({ value: d._id, label: d.name }))} />}
@@ -57,13 +58,13 @@ export default function Employees() {
       ) : view === 'table' ? (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto scrollbar-thin">
-            <table className="table">
+            <Table>
               <thead><tr><th>Employee</th><th>ID</th><th>Department</th><th>Role</th><th>Office timing</th><th>Weekly off</th><th>Contact</th><th>Joined</th><th className="text-right">Open tasks</th><th>Status</th>{isAdmin && <th />}</tr></thead>
               <tbody>
                 {list.map((u) => (
                   <tr key={u._id} className="cursor-pointer" onClick={() => navigate(`/employees/${u._id}`)}>
                     <td><UserCell user={u} /></td>
-                    <td className="font-mono text-[12px] text-muted">{u.employeeId}</td>
+                    <td className="tabular text-[12.5px] text-muted">{u.employeeId}</td>
                     <td>{u.department?.name || '—'}</td>
                     <td><Badge tone={u.role === 'admin' ? 'navy' : u.role === 'manager' ? 'violet' : 'gray'}>{ROLE_LABEL[u.role]}</Badge></td>
                     <td className="whitespace-nowrap tabular">{fmtHHMM(u.schedule?.start)} – {fmtHHMM(u.schedule?.end)}</td>
@@ -71,7 +72,7 @@ export default function Employees() {
                     <td className="text-[12.5px]"><div>{u.email}</div><div className="text-muted">{u.phone || ''}</div></td>
                     <td className="whitespace-nowrap text-muted">{fmtDate(u.joiningDate)}</td>
                     <td className="text-right tabular">{u.openTasks}</td>
-                    <td><Badge tone={STATUS_TONE[u.status]} dot>{u.status}</Badge></td>
+                    <td><Badge tone={STATUS_TONE[u.status]} dot>{u.status[0].toUpperCase() + u.status.slice(1).replace("-", " ")}</Badge></td>
                     {isAdmin && (
                       <td onClick={(e) => e.stopPropagation()} className="whitespace-nowrap text-right">
                         <IconButton icon={Pencil} label="Edit" onClick={() => setEditing(u)} />
@@ -82,21 +83,28 @@ export default function Employees() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         </Card>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {list.map((u) => (
-            <button key={u._id} onClick={() => navigate(`/employees/${u._id}`)} className="card p-5 text-left transition-all hover:-translate-y-0.5 hover:shadow-pop">
-              <div className="flex items-start justify-between"><Avatar user={u} size={48} /><Badge tone={STATUS_TONE[u.status]} dot>{u.status}</Badge></div>
-              <div className="mt-3 font-semibold">{u.name}</div>
-              <div className="text-[12.5px] text-muted">{u.designation || ROLE_LABEL[u.role]} · {u.employeeId}</div>
-              <div className="mt-3 space-y-1 text-[12.5px] text-gray-600">
-                <div>{u.department?.name || 'No department'}</div>
-                <div className="tabular">{fmtHHMM(u.schedule?.start)} – {fmtHHMM(u.schedule?.end)}</div>
-              </div>
-              <div className="mt-3 flex gap-1.5"><Badge tone="blue">{u.openTasks} open tasks</Badge>{u.role !== 'employee' && <Badge tone="violet">{ROLE_LABEL[u.role]}</Badge>}</div>
+            <button key={u._id} {...tiltHandlers} onClick={() => navigate(`/employees/${u._id}`)} className="card tilt relative flex flex-col overflow-hidden text-left hover:shadow-lift">
+              <span className="block h-6 w-full shrink-0" />
+              <span className="flex w-full items-start justify-between px-5">
+                <span className="nm-raised rounded-full p-2"><Avatar user={u} size={64} /></span>
+                <Badge tone={STATUS_TONE[u.status]} dot>{u.status[0].toUpperCase() + u.status.slice(1).replace("-", " ")}</Badge>
+              </span>
+              <span className="block px-5 pt-3">
+                <span className="block font-display text-[18px] font-bold tracking-[-0.03em]">{u.name}</span>
+                <span className="block text-[13px] text-muted">{u.designation || ROLE_LABEL[u.role]}</span>
+              </span>
+              <span className="mt-4 grid w-full grid-cols-2 gap-x-3 gap-y-3 border-t border-line px-5 py-4 text-[13px]">
+                {[['Department', u.department?.name || 'None'], ['Employee ID', u.employeeId], ['Shift', `${fmtHHMM(u.schedule?.start)} – ${fmtHHMM(u.schedule?.end)}`], ['Open tasks', u.openTasks]].map(([k, v]) => (
+                  <span key={k} className="min-w-0"><span className="block text-[12px] text-muted">{k}</span><span className="block truncate font-bold tabular" title={String(v)}>{v}</span></span>
+                ))}
+              </span>
+              {u.role !== 'employee' && <span className="px-5 pb-4"><Badge tone="violet">{ROLE_LABEL[u.role]}</Badge></span>}
             </button>
           ))}
         </div>
@@ -169,7 +177,7 @@ export function EmployeeFormModal({ user, onClose, onSaved }) {
           <span className="label">Weekly off</span>
           <div className="flex flex-wrap gap-1.5">
             {DAYS.map((d, i) => (
-              <button type="button" key={d} onClick={() => toggleDay(i)} className={cx('rounded-lg border px-3 py-1.5 text-[12.5px] font-medium', form.weeklyOff.includes(i) ? 'border-navy-700 bg-navy-900 text-white' : 'border-line text-gray-700 hover:border-gray-300')}>{d.slice(0, 3)}</button>
+              <button type="button" key={d} onClick={() => toggleDay(i)} className="chip" data-on={!!form.weeklyOff.includes(i)}>{d.slice(0, 3)}</button>
             ))}
           </div>
         </div>

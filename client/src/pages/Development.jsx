@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Blocks, Bug, CheckCircle2, Code2, FileText, FolderKanban, Plus, Users, Zap } from 'lucide-react';
+import { AlertTriangle, Blocks, Bug, CheckCircle2, Code2, FolderKanban, Plus, Users, Zap } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useApi } from '../hooks/useApi';
-import { Avatar, AvatarStack, Badge, Button, Card, CardHeader, EmptyState, ErrorState, PageHeader, PageLoader, Progress, StatCard, StatusBadge, Tabs, cx } from '../components/ui';
+import { Avatar, AvatarStack, Badge, Button, Card, CardHeader, EmptyState, ErrorState, PageHeader, PageLoader, Progress, StatCard, StatGrid, StatusBadge, Tabs, cx } from '../components/ui';
+import { Dial } from '../components/Dial';
+import TeamNow from '../components/TeamNow';
 import { Bars } from '../components/charts';
 import { TaskDrawer, TaskFormModal } from '../components/TaskViews';
 import { ago, dueInfo } from '../lib/format';
@@ -25,7 +27,7 @@ export default function Development() {
     <div className="space-y-6">
       <PageHeader title="Development team" subtitle="Who is building what, module progress, bugs and deadlines" actions={isStaff && <Button icon={Plus} onClick={() => setAdding({ type: 'Feature' })}>Assign dev task</Button>} />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 2xl:grid-cols-8">
+      <StatGrid className="grid-cols-2 md:grid-cols-4 2xl:grid-cols-8">
         <StatCard label="Developers" value={s.developers} icon={Users} tone="navy" />
         <StatCard label="Working now" value={s.working} icon={Zap} tone="green" />
         <StatCard label="Active tasks" value={s.activeTasks} icon={Code2} tone="blue" />
@@ -34,36 +36,11 @@ export default function Development() {
         <StatCard label="Open bugs" value={s.openBugs} icon={Bug} tone="red" />
         <StatCard label="Bugs fixed" value={s.fixedBugs} icon={CheckCircle2} tone="slate" />
         <StatCard label="Overdue" value={s.overdue} icon={AlertTriangle} tone="orange" />
-      </div>
+      </StatGrid>
 
       <Card>
         <CardHeader icon={Users} title="Developers right now" subtitle="Current work, load and today's report" />
-        <div className="grid gap-3 px-5 pb-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {data.developers.map((d) => (
-            <div key={d.user._id} className="rounded-xl border border-line p-4">
-              <div className="flex items-center gap-3">
-                <Avatar user={d.user} size={36} />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-semibold">{d.user.name}</div>
-                  <div className="truncate text-[12px] text-muted">{d.user.designation}</div>
-                </div>
-                <StatusBadge status={d.state} />
-              </div>
-              <div className="mt-3 min-h-[44px]">
-                {d.current.length ? d.current.slice(0, 2).map((t) => (
-                  <button key={t._id} onClick={() => setOpenTask(t._id)} className="block w-full truncate text-left text-[12.5px] hover:text-navy-700">
-                    <span className="mr-1 text-[#257de0]">▸</span>{t.title}{t.project && <span className="text-muted"> · {t.project}</span>}
-                  </button>
-                )) : <p className="text-[12.5px] text-gray-400">No task in progress</p>}
-              </div>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                <Badge tone="blue">{d.openTasks} open</Badge>
-                {d.overdue > 0 && <Badge tone="red">{d.overdue} overdue</Badge>}
-                <Badge tone={d.reportSubmitted ? 'green' : 'gray'}><FileText className="size-3" />{d.reportSubmitted ? 'Report in' : 'No report'}</Badge>
-              </div>
-            </div>
-          ))}
-        </div>
+        <TeamNow members={data.developers} onTask={setOpenTask} />
       </Card>
 
       <div className="grid gap-6 xl:grid-cols-5">
@@ -73,20 +50,21 @@ export default function Development() {
             {data.projects.length === 0 && <EmptyState compact title="No active development projects" />}
             {data.projects.map((p) => (
               <div key={p._id} className="py-3.5">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-4">
+                  <Dial value={p.progress} size={54} />
                   <Link to={`/projects/${p._id}`} className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2"><span className="truncate font-medium hover:text-navy-700">{p.name}</span><StatusBadge status={p.status} /></div>
+                    <div className="flex items-center gap-2"><span className="truncate font-bold hover:text-brand-700">{p.name}</span><StatusBadge status={p.status} /></div>
                     <div className="truncate text-[12px] text-muted">{p.category} · {p.client || 'Internal'}</div>
                   </Link>
                   <AvatarStack users={p.members} max={3} size={24} />
                 </div>
-                <Progress value={p.progress} showLabel className="mt-2" />
+                <Progress value={p.progress} className="mt-3" />
                 <div className="mt-2 flex flex-wrap gap-1.5 text-[11.5px]">
                   <Badge tone="slate"><Blocks className="size-3" />Modules {p.modules.done}/{p.modules.total}</Badge>
                   <Badge tone={p.bugs ? 'red' : 'gray'}><Bug className="size-3" />{p.bugs} open bugs</Badge>
                   <Badge tone="gray">{p.taskStats.completed}/{p.taskStats.total} tasks</Badge>
                   {p.deadline && <Badge tone={dueInfo(p.deadline).tone === 'danger' ? 'red' : 'gray'}>{dueInfo(p.deadline).label}</Badge>}
-                  {isStaff && <button onClick={() => setAdding({ project: p._id, type: 'Module' })} className="ml-auto font-medium text-navy-700 hover:underline">+ Module</button>}
+                  {isStaff && <button onClick={() => setAdding({ project: p._id, type: 'Module' })} className="ml-auto font-bold text-brand-700 hover:underline">+ Module</button>}
                 </div>
               </div>
             ))}
@@ -102,7 +80,7 @@ export default function Development() {
 
       <div className="grid gap-6 xl:grid-cols-2">
         <Card>
-          <div className="flex items-center justify-between px-5 pt-3">
+          <div className="flex items-center justify-between gap-3 px-5 pt-4">
             <Tabs value={list} onChange={setList} tabs={[{ value: 'modules', label: 'Modules', count: data.modules.length }, { value: 'bugs', label: 'Bug fixing', count: data.bugs.filter((b) => b.status !== 'Completed').length }, { value: 'deadlines', label: 'Deadlines' }]} />
             {isStaff && list === 'bugs' && <Button size="sm" variant="secondary" icon={Bug} onClick={() => setAdding({ type: 'Bug', priority: 'High' })}>Log bug</Button>}
           </div>
@@ -113,7 +91,7 @@ export default function Development() {
                 <button key={t._id} onClick={() => setOpenTask(t._id)} className="flex w-full items-center gap-3 py-2.5 text-left">
                   <Avatar user={t.assignee} size={26} />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium">{t.title}</div>
+                    <div className="truncate font-bold">{t.title}</div>
                     <div className="truncate text-[12px] text-muted">{t.project?.name || 'No project'} · <span className={cx(due.tone === 'danger' && 'text-red-600')}>{due.label}</span></div>
                   </div>
                   <StatusBadge status={t.status} />
@@ -131,13 +109,13 @@ export default function Development() {
               {data.reports.map((r) => (
                 <li key={r._id} className="flex gap-2.5 text-[13px]">
                   <Avatar user={r.user} size={26} />
-                  <div className="min-w-0"><span className="font-medium">{r.user?.name}</span> submitted a daily report <span className="text-muted">· {ago(r.createdAt)}</span><p className="line-clamp-2 text-[12.5px] text-gray-600">{r.completed}</p></div>
+                  <div className="min-w-0"><span className="font-bold">{r.user?.name}</span> submitted a daily report <span className="text-muted">· {ago(r.createdAt)}</span><p className="line-clamp-2 text-[12.5px] text-gray-600">{r.completed}</p></div>
                 </li>
               ))}
               {data.activity.map((t) => (
                 <li key={t._id} className="flex gap-2.5 text-[13px]">
                   <Avatar user={t.assignee} size={26} />
-                  <button onClick={() => setOpenTask(t._id)} className="min-w-0 text-left"><span className="font-medium">{t.assignee?.name}</span> · {t.title} <StatusBadge status={t.status} className="ml-1" /> <span className="text-[12px] text-muted">{ago(t.updatedAt)}</span></button>
+                  <button onClick={() => setOpenTask(t._id)} className="min-w-0 text-left"><span className="font-bold">{t.assignee?.name}</span> · {t.title} <StatusBadge status={t.status} className="ml-1" /> <span className="text-[12px] text-muted">{ago(t.updatedAt)}</span></button>
                 </li>
               ))}
             </ul>

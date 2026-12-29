@@ -5,7 +5,7 @@ import { differenceInCalendarDays } from 'date-fns';
 import { api, errMsg } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useApi } from '../hooks/useApi';
-import { Button, Card, EmptyState, ErrorState, Field, Input, Modal, PageHeader, PageLoader, Select, StatusBadge, Tabs, Textarea, UserCell, useConfirm } from '../components/ui';
+import { Button, Card, EmptyState, ErrorState, Field, Input, Modal, PageHeader, PageLoader, Table, Select, StatusBadge, Tabs, Textarea, UserCell, useConfirm } from '../components/ui';
 import { LEAVE_TYPES } from '../lib/constants';
 import { ago, dateKey, fmtDate, keyToDate } from '../lib/format';
 
@@ -42,10 +42,13 @@ export default function Leaves() {
     <div>
       <PageHeader title="Leaves" subtitle={isStaff ? 'Review and approve leave requests' : 'Request time off and track approvals'} actions={!isAdmin && <Button icon={Plus} onClick={() => setRequesting(true)}>Request leave</Button>} />
       <div className="mb-5"><Tabs tabs={tabs} value={tab} onChange={setTab} /></div>
+      {tab === 'pending' && shown.length > 0 ? (
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">{shown.map((l) => <PendingCard key={l._id} l={l} own={l.user?._id === user._id} onReview={(status) => setReviewing({ leave: l, status })} onCancel={() => cancel(l)} />)}</div>
+      ) : (
       <Card>
         {loading && !data.length ? <PageLoader /> : error ? <ErrorState message={error} onRetry={reload} /> : shown.length === 0 ? <EmptyState icon={Plane} title="No leave requests here" /> : (
           <div className="overflow-x-auto scrollbar-thin">
-            <table className="table">
+            <Table>
               <thead><tr><th>Employee</th><th>Type</th><th>Dates</th><th className="text-right">Days</th><th>Reason</th><th>Status</th><th /></tr></thead>
               <tbody>
                 {shown.map((l) => (
@@ -54,8 +57,8 @@ export default function Leaves() {
                     <td className="capitalize">{l.type.replace(/-/g, ' ')}</td>
                     <td className="whitespace-nowrap">{fmtDate(l.from, 'dd MMM')} → {fmtDate(l.to, 'dd MMM yyyy')}</td>
                     <td className="text-right tabular">{days(l)}</td>
-                    <td className="max-w-[280px]"><p className="line-clamp-2 text-[12.5px] text-gray-700">{l.reason}</p>{l.reviewNote && <p className="mt-0.5 text-[11.5px] text-muted">Note: {l.reviewNote}</p>}</td>
-                    <td><StatusBadge status={l.status} />{l.reviewedBy && <div className="mt-0.5 text-[11px] text-muted">by {l.reviewedBy.name}</div>}</td>
+                    <td className="max-w-[280px]"><p className="line-clamp-2 text-[12.5px] text-gray-700">{l.reason}</p>{l.reviewNote && <p className="mt-0.5 text-[12px] text-muted">Note: {l.reviewNote}</p>}</td>
+                    <td><StatusBadge status={l.status} />{l.reviewedBy && <div className="mt-0.5 text-[12px] text-muted">by {l.reviewedBy.name}</div>}</td>
                     <td className="text-right whitespace-nowrap">
                       {isStaff && l.status === 'pending' && l.user?._id !== user._id && (
                         <div className="flex justify-end gap-1.5">
@@ -68,13 +71,46 @@ export default function Leaves() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         )}
       </Card>
+      )}
       <RequestModal open={requesting} onClose={() => setRequesting(false)} />
       <ReviewModal review={reviewing} onClose={() => setReviewing(null)} />
     </div>
+  );
+}
+
+function DayBlock({ d, label }) {
+  return (
+    <div className="flex-1 well px-4 py-3">
+      <p className="text-[12px] font-semibold text-muted">{label}</p>
+      <p className="figure mt-1 text-[28px] leading-none">{fmtDate(d, 'dd')} <span className="text-[17px]">{fmtDate(d, 'MMM')}</span></p>
+      <p className="mt-1.5 text-[12.5px] text-muted">{fmtDate(d, 'EEEE')}</p>
+    </div>
+  );
+}
+
+function PendingCard({ l, own, onReview, onCancel }) {
+  const n = days(l);
+  return (
+    <Card className="flex flex-col p-5">
+      <div className="flex items-start justify-between gap-3">
+        <UserCell user={l.user} sub={`Requested ${ago(l.createdAt)}`} />
+        <span className="figure text-right text-[17px] whitespace-nowrap">{n} day{n === 1 ? '' : 's'}</span>
+      </div>
+      <div className="mt-4 flex items-stretch gap-2"><DayBlock label="From" d={l.from} /><DayBlock label="To" d={l.to} /></div>
+      <p className="mt-4 text-[13.5px] text-gray-700"><span className="font-bold text-ink capitalize">{l.type.replace(/-/g, ' ')} leave.</span> {l.reason}</p>
+      <div className="mt-auto flex gap-2 pt-5">
+        {own ? <Button variant="secondary" className="flex-1" onClick={onCancel}>Cancel request</Button> : (
+          <>
+            <Button variant="secondary" icon={X} className="flex-1" onClick={() => onReview('rejected')}>Reject</Button>
+            <Button variant="success" icon={Check} className="flex-1" onClick={() => onReview('approved')}>Approve</Button>
+          </>
+        )}
+      </div>
+    </Card>
   );
 }
 

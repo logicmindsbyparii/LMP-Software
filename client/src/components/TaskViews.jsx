@@ -212,16 +212,16 @@ export function TaskDrawer({ taskId, onClose, onChanged }) {
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone="slate">{task.type}</Badge>
                 <StatusBadge status={task.priority} />
-                <span className={cx('text-[12px] font-medium', due.tone === 'danger' ? 'text-red-600' : due.tone === 'warn' ? 'text-amber-700' : 'text-muted')}>{due.label}</span>
+                <span className={cx('text-[12.5px] font-bold', due.tone === 'danger' ? 'text-red-600' : due.tone === 'warn' ? 'text-amber-700' : 'text-muted')}>{due.label}</span>
               </div>
-              <h2 className="mt-2 text-[19px] font-semibold tracking-tight">{task.title}</h2>
+              <h2 className="mt-3 text-[24px] leading-tight font-bold tracking-[-0.03em]">{task.title}</h2>
               {task.description && <p className="mt-2 whitespace-pre-wrap text-[13.5px] leading-relaxed text-gray-700">{task.description}</p>}
             </div>
 
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl border border-line bg-gray-50/50 p-4 sm:grid-cols-3">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-4 well p-5 sm:grid-cols-3">
               <KeyValue label="Assigned to"><span className="flex items-center gap-2"><Avatar user={task.assignee} size={22} />{task.assignee?.name}</span></KeyValue>
               <KeyValue label="Assigned by">{task.assignedBy?.name}</KeyValue>
-              <KeyValue label="Project">{task.project ? <Link className="text-navy-700 hover:underline" to={`/projects/${task.project._id}`}>{task.project.name}</Link> : null}</KeyValue>
+              <KeyValue label="Project">{task.project ? <Link className="text-brand-600 hover:underline" to={`/projects/${task.project._id}`}>{task.project.name}</Link> : null}</KeyValue>
               <KeyValue label="Department">{task.department?.name}</KeyValue>
               <KeyValue label="Assigned">{fmtDate(task.assignedDate)}</KeyValue>
               <KeyValue label="Start">{task.startDate ? fmtDate(task.startDate) : null}</KeyValue>
@@ -245,7 +245,7 @@ export function TaskDrawer({ taskId, onClose, onChanged }) {
             )}
 
             <div>
-              <h4 className="mb-2 text-[13px] font-semibold">Attachments</h4>
+              <h4 className="mb-2.5 text-[14px] font-bold tracking-[-0.01em]">Attachments</h4>
               {isAssignee || isStaff ? (
                 <FileUpload compact value={task.attachments || []} onChange={(files) => update({ attachments: files }, 'Attachments updated')} label="Attach files" />
               ) : (
@@ -255,13 +255,13 @@ export function TaskDrawer({ taskId, onClose, onChanged }) {
             </div>
 
             <div>
-              <h4 className="mb-3 flex items-center gap-2 text-[13px] font-semibold"><MessageSquare className="size-4 text-gray-400" /> Comments ({task.comments?.length || 0})</h4>
+              <h4 className="mb-3 flex items-center gap-2 text-[14px] font-bold tracking-[-0.01em]"><MessageSquare className="size-4 text-gray-400" /> Comments ({task.comments?.length || 0})</h4>
               <div className="space-y-3">
                 {task.comments?.map((c) => (
                   <div key={c._id} className="flex gap-2.5">
                     <Avatar user={c.user} size={28} />
-                    <div className="min-w-0 flex-1 rounded-lg bg-gray-50 px-3 py-2">
-                      <div className="flex items-center gap-2 text-[12px]"><span className="font-semibold text-ink">{c.user?.name}</span><span className="text-gray-400">{ago(c.at)}</span></div>
+                    <div className="min-w-0 flex-1 well px-3.5 py-2.5">
+                      <div className="flex items-center gap-2 text-[12px]"><span className="font-bold text-ink">{c.user?.name}</span><span className="text-muted">{ago(c.at)}</span></div>
                       <p className="mt-0.5 text-[13px] whitespace-pre-wrap text-gray-700">{c.text}</p>
                     </div>
                   </div>
@@ -280,24 +280,26 @@ export function TaskDrawer({ taskId, onClose, onChanged }) {
   );
 }
 
+const PRIORITY_INK = { Low: 'bg-gray-400', Medium: 'bg-brand-500', High: 'bg-orange-500', Urgent: 'bg-red-600' };
+
 /** Compact card used on boards & lists. */
-export function TaskCard({ task, onOpen, showAssignee = true }) {
+export function TaskCard({ task, onOpen, showAssignee = true, status }) {
   const due = dueInfo(task.deadline, task.status);
   return (
-    <button onClick={() => onOpen(task)} className="group w-full rounded-lg border border-line bg-white p-3 text-left shadow-card transition-all hover:-translate-y-px hover:border-navy-200 hover:shadow-pop">
-      <div className="flex items-center gap-1.5">
-        <StatusBadge status={task.priority} />
-        <span className="text-[11px] font-medium text-muted">{task.type}</span>
-      </div>
-      <p className="mt-1.5 line-clamp-2 text-[13.5px] font-medium text-ink group-hover:text-navy-800">{task.title}</p>
-      {task.project && <p className="mt-1 flex items-center gap-1 truncate text-[12px] text-muted"><FolderKanban className="size-3" /> {task.project.name}</p>}
-      <div className="mt-2.5 flex items-center justify-between gap-2">
-        <span className={cx('flex items-center gap-1 text-[11.5px] font-medium', due.tone === 'danger' ? 'text-red-600' : due.tone === 'warn' ? 'text-amber-700' : 'text-muted')}>
+    <button onClick={() => onOpen(task)} className="group w-full rounded-md bg-surface p-4 text-left shadow-soft transition-shadow duration-300 hover:shadow-card">
+      <span className="flex items-center gap-2 text-[12px] font-bold text-gray-600">
+        <span className={cx('diamond size-2', PRIORITY_INK[task.priority])} />{task.priority}
+        <span className="font-semibold text-muted">{task.type}</span>
+        {status && <StatusBadge status={task.status} className="ml-auto" />}
+      </span>
+      <span className="mt-2 line-clamp-2 font-display text-[14px] leading-snug font-semibold tracking-[-0.015em] text-ink group-hover:text-brand-700">{task.title}</span>
+      {task.project && <span className="mt-1.5 flex items-center gap-1.5 truncate text-[12.5px] text-muted"><FolderKanban className="size-3.5 shrink-0" /> <span className="truncate">{task.project.name}</span></span>}
+      <span className="mt-3 flex min-h-6 items-center justify-between gap-2">
+        <span className={cx('flex items-center gap-1.5 text-[12px] font-bold', due.tone === 'danger' ? 'text-red-600' : due.tone === 'warn' ? 'text-amber-800' : 'text-muted')}>
           <CalendarClock className="size-3.5" /> {due.label}
         </span>
-        {showAssignee && task.assignee && <Avatar user={task.assignee} size={22} />}
-      </div>
+        {showAssignee && task.assignee && <Avatar user={task.assignee} size={24} />}
+      </span>
     </button>
   );
 }
-

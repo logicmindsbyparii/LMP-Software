@@ -4,7 +4,7 @@ import toast from 'react-hot-toast';
 import { api, errMsg } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useApi } from '../hooks/useApi';
-import { Avatar, Badge, Button, Card, EmptyState, Field, IconButton, Input, Modal, PageHeader, PageLoader, Textarea, useConfirm } from '../components/ui';
+import { Avatar, Button, Card, EmptyState, Field, IconButton, Input, Modal, PageHeader, PageLoader, Textarea, cx, useConfirm } from '../components/ui';
 import { ago, fmtDateTime } from '../lib/format';
 
 export default function Announcements() {
@@ -24,22 +24,22 @@ export default function Announcements() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-4xl">
       <PageHeader title="Announcements" subtitle="Company-wide news and updates" actions={isAdmin && <Button icon={Plus} onClick={() => setOpen(true)}>New announcement</Button>} />
       {loading && !data.length ? <PageLoader /> : data.length === 0 ? <Card><EmptyState icon={Megaphone} title="No announcements yet" /></Card> : (
-        <div className="space-y-4">
+        <div className="space-y-5">
           {data.map((a) => (
-            <Card key={a._id} className="p-5">
-              <div className="flex items-start gap-3">
-                <Avatar user={a.createdBy} size={36} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{a.title}</h3>{a.pinned && <Badge tone="navy"><Pin className="size-3" />Pinned</Badge>}</div>
-                  <p className="text-[12px] text-muted" title={fmtDateTime(a.createdAt)}>{a.createdBy?.name} · {ago(a.createdAt)}</p>
-                  {a.body && <p className="mt-3 text-[13.5px] leading-relaxed whitespace-pre-wrap text-gray-700">{a.body}</p>}
-                </div>
-                {isAdmin && <IconButton icon={Trash2} label="Delete" className="hover:text-red-600" onClick={() => remove(a)} />}
+            <article key={a._id} className={cx('relative overflow-hidden rounded-xl p-6 sm:p-8', a.pinned ? 'deck' : 'card')}>
+              <div className="flex items-start justify-between gap-4">
+                <h2 className={cx('max-w-[24ch] font-bold tracking-[-0.035em] text-balance', a.pinned ? 'text-[28px] leading-[1.1] sm:text-[34px]' : 'text-[21px] leading-tight')}>{a.title}</h2>
+                <span className="flex shrink-0 items-center gap-1">
+                  {a.pinned && <span className="flex items-center gap-1.5 text-[13px] font-bold text-brand-50"><Pin className="size-4" />Pinned</span>}
+                  {isAdmin && <IconButton icon={Trash2} label="Delete" className={a.pinned ? 'text-white hover:bg-white/20 hover:text-white' : 'hover:text-red-600'} onClick={() => remove(a)} />}
+                </span>
               </div>
-            </Card>
+              {a.body && <p className={cx('mt-3 max-w-[68ch] text-[15px] leading-relaxed whitespace-pre-wrap', a.pinned ? 'text-brand-50' : 'text-gray-700')}>{a.body}</p>}
+              <p className={cx('mt-6 flex items-center gap-2.5 text-[13px]', a.pinned ? 'text-brand-50' : 'text-muted')} title={fmtDateTime(a.createdAt)}><Avatar user={a.createdBy} size={28} /><span className="font-bold">{a.createdBy?.name}</span>{ago(a.createdAt)}</p>
+            </article>
           ))}
         </div>
       )}
@@ -70,7 +70,7 @@ function NewAnnouncement({ open, onClose }) {
       <form id="ann-form" onSubmit={submit} className="space-y-4">
         <Field label="Title" required><Input value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} required /></Field>
         <Field label="Message"><Textarea rows={6} value={form.body} onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))} /></Field>
-        <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" className="size-4 accent-navy-800" checked={form.pinned} onChange={(e) => setForm((f) => ({ ...f, pinned: e.target.checked }))} /> Pin to the top of dashboards</label>
+        <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" className="size-4" checked={form.pinned} onChange={(e) => setForm((f) => ({ ...f, pinned: e.target.checked }))} /> Pin to the top of dashboards</label>
       </form>
     </Modal>
   );

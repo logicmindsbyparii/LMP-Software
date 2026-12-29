@@ -5,7 +5,7 @@ import { download, errMsg } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useApi } from '../hooks/useApi';
 import { useDepartments, useDirectory, userOptions } from '../hooks/useLookups';
-import { Button, Card, EmptyState, ErrorState, Field, Input, PageHeader, PageLoader, Segmented, Select, cx } from '../components/ui';
+import { Button, Card, EmptyState, ErrorState, Field, Input, PageHeader, PageLoader, Table, Segmented, Select, cx } from '../components/ui';
 import { Bars } from '../components/charts';
 import { PROJECT_STATUSES, SERIES } from '../lib/constants';
 
@@ -74,14 +74,14 @@ export default function Analytics() {
         }
       />
       <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
-        <Card className="h-fit p-2">
+        <nav aria-label="Reports" className="flex gap-1 overflow-x-auto scrollbar-thin lg:h-fit lg:flex-col">
           {REPORTS.map((r) => (
-            <button key={r.key} onClick={() => setType(r.key)} className={cx('flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition-colors', type === r.key ? 'bg-navy-900 text-white' : 'text-gray-700 hover:bg-gray-50')}>
-              <r.icon className={cx('size-4', type === r.key ? 'text-[#7cb4f5]' : 'text-gray-400')} />
+            <button key={r.key} onClick={() => setType(r.key)} className={cx('flex items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-[13.5px] font-bold whitespace-nowrap transition-colors lg:w-full', type === r.key ? 'nm-inset text-brand-700' : 'text-gray-700 hover:text-brand-700')}>
+              <r.icon className={cx('size-4', type === r.key ? 'text-brand-600' : 'text-brand-500')} />
               {r.title}
             </button>
           ))}
-        </Card>
+        </nav>
 
         <div className="min-w-0 space-y-4">
           <Card className="flex flex-wrap items-end gap-3 p-4">
@@ -91,7 +91,7 @@ export default function Analytics() {
               <>
                 <Field label="From"><Input type="date" value={f.from} max={f.to} onChange={set('from')} /></Field>
                 <Field label="To"><Input type="date" value={f.to} min={f.from} onChange={set('to')} /></Field>
-                <div className="flex gap-1 pb-0.5">
+                <div className="flex gap-0.5 pb-1">
                   {[[7, '7d'], [30, '30d'], [90, '90d']].map(([d, l]) => <Button key={d} size="sm" variant="ghost" onClick={() => setPreset(d)}>{l}</Button>)}
                   <Button size="sm" variant="ghost" onClick={() => setF((x) => ({ ...x, from: `${dateKey().slice(0, 8)}01`, to: dateKey() }))}>MTD</Button>
                 </div>
@@ -106,14 +106,14 @@ export default function Analytics() {
             <Card className="overflow-hidden">
               <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3.5">
                 <div className="min-w-0">
-                  <h2 className="font-semibold">{data.title}</h2>
+                  <h2 className="text-[20px] font-bold tracking-[-0.03em]">{data.title}</h2>
                   <p className="text-[12px] text-muted">{type === 'attendance-monthly' ? keyToDate(`${f.month}-01`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : data.subtitle} · {data.rows.length} rows · generated {fmtDateTime(data.generatedAt)}</p>
                 </div>
                 {data.chart && <div className="ml-auto"><Segmented size="sm" value={view} onChange={setView} options={[{ value: 'chart', label: 'Chart', icon: BarChart3 }, { value: 'table', label: 'Table', icon: Table2 }]} /></div>}
               </div>
               {data.summary && (
-                <div className="flex flex-wrap gap-3 border-b border-line bg-gray-50/60 px-5 py-3">
-                  {Object.entries(data.summary).map(([k, v]) => <div key={k} className="rounded-lg bg-white px-3 py-1.5 ring-1 ring-line"><span className="text-[11.5px] text-muted">{k}</span> <span className="ml-1 font-semibold tabular">{v}</span></div>)}
+                <div className="grid grid-cols-2 border-b border-line sm:grid-cols-[repeat(auto-fit,minmax(130px,1fr))]">
+                  {Object.entries(data.summary).map(([k, v]) => <div key={k} className="px-5 py-4 shadow-[0_0_0_0.5px_var(--color-line)]"><p className="text-[12.5px] font-bold text-muted">{k}</p><p className="figure mt-2 text-[26px] leading-none">{v}</p></div>)}
                 </div>
               )}
               {data.rows.length === 0 ? <EmptyState compact title="No data for these filters" /> : (
@@ -124,14 +124,14 @@ export default function Analytics() {
                     </div>
                   )}
                   <div className="max-h-[560px] overflow-auto scrollbar-thin">
-                    <table className="table">
+                    <Table>
                       <thead className="sticky top-0 z-10"><tr>{data.columns.map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
                       <tbody>
                         {data.rows.map((r, i) => (
-                          <tr key={i}>{data.columns.map((c, ci) => <td key={c.key} className={cx('whitespace-nowrap', ci === 0 ? 'font-medium' : 'tabular', typeof r[c.key] === 'number' && 'text-right')}>{r[c.key] ?? '—'}</td>)}</tr>
+                          <tr key={i}>{data.columns.map((c, ci) => <td key={c.key} className={cx('whitespace-nowrap', ci === 0 ? 'font-bold' : 'tabular', typeof r[c.key] === 'number' && 'text-right')}>{r[c.key] ?? '—'}</td>)}</tr>
                         ))}
                       </tbody>
-                    </table>
+                    </Table>
                   </div>
                 </>
               )}

@@ -25,21 +25,23 @@ export default function Departments() {
     <div>
       <PageHeader title="Departments" subtitle="Organise teams. Codes DEV and MKT power the Development and Marketing dashboards." actions={<Button icon={Plus} onClick={() => setEditing({})}>New department</Button>} />
       {loading && !data.length ? <PageLoader /> : data.length === 0 ? <Card><EmptyState icon={Network} title="No departments" /></Card> : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
           {data.map((d) => (
-            <Card key={d._id} className="p-5">
-              <div className="flex items-start gap-3">
-                <span className="flex size-10 items-center justify-center rounded-lg text-[13px] font-bold text-white" style={{ background: d.color }}>{d.code}</span>
-                <div className="min-w-0 flex-1">
-                  <h3 className="font-semibold">{d.name}</h3>
-                  <p className="line-clamp-2 text-[12.5px] text-muted">{d.description || 'No description'}</p>
-                </div>
-                <IconButton icon={Pencil} label="Edit" onClick={() => setEditing(d)} />
-                <IconButton icon={Trash2} label="Delete" className="hover:text-red-600" onClick={() => remove(d)} />
+            <Card key={d._id} className="flex flex-col overflow-hidden">
+              <div className="relative flex items-start justify-between p-5 text-white" style={{ background: `linear-gradient(150deg, ${d.color}, color-mix(in oklab, ${d.color}, #062338 48%))` }}>
+                <span className="figure text-[44px] leading-none">{d.code}</span>
+                <span className="flex gap-1">
+                  <IconButton icon={Pencil} label="Edit" className="text-white hover:bg-white/20 hover:text-white" onClick={() => setEditing(d)} />
+                  <IconButton icon={Trash2} label="Delete" className="text-white hover:bg-white/20 hover:text-white" onClick={() => remove(d)} />
+                </span>
               </div>
-              <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-[12.5px]">
-                <span className="flex items-center gap-1.5 text-gray-600"><Users className="size-4" />{d.memberCount} member{d.memberCount === 1 ? '' : 's'}</span>
-                {d.head ? <span className="flex items-center gap-1.5"><Avatar user={d.head} size={20} />{d.head.name} (head)</span> : <span className="text-muted">No head assigned</span>}
+              <div className="flex flex-1 flex-col p-5">
+                <h3 className="text-[19px] font-bold tracking-[-0.03em]">{d.name}</h3>
+                <p className="mt-1 line-clamp-2 text-[13.5px] text-muted">{d.description || 'No description'}</p>
+                <div className="mt-auto flex items-center justify-between gap-3 pt-6 text-[13px] font-bold">
+                  <span className="flex items-center gap-2"><Users className="size-4 text-brand-500" />{d.memberCount} member{d.memberCount === 1 ? '' : 's'}</span>
+                  {d.head ? <span className="flex items-center gap-2"><Avatar user={d.head} size={26} />{d.head.name} <span className="font-medium text-muted">leads</span></span> : <span className="font-medium text-muted">No head assigned</span>}
+                </div>
               </div>
             </Card>
           ))}
@@ -79,7 +81,7 @@ function DepartmentModal({ dept, onClose }) {
         <Field label="Code" required hint="Short, e.g. DEV, MKT, HR"><Input value={form.code || ''} onChange={set('code')} required maxLength={8} className="uppercase" /></Field>
         <Field label="Department head"><Select value={form.head || ''} onChange={set('head')} placeholder="None" options={users.filter((u) => u.role !== 'admin').map((u) => ({ value: u._id, label: u.name }))} /></Field>
         <Field label="Colour">
-          <div className="flex gap-1.5 pt-1">{SERIES.map((c) => <button type="button" key={c} onClick={() => setForm((f) => ({ ...f, color: c }))} className={`size-7 rounded-full ${form.color === c ? 'ring-2 ring-navy-800 ring-offset-2' : ''}`} style={{ background: c }} aria-label={c} />)}</div>
+          <div className="flex flex-wrap gap-2 pt-1">{[...new Set([...SERIES, dept?.color].filter(Boolean))].map((c) => <button type="button" key={c} onClick={() => setForm((f) => ({ ...f, color: c }))} className={`size-7 rounded-md ${form.color === c ? 'ring-2 ring-brand-900 ring-offset-2' : ''}`} style={{ background: c }} aria-label={c} />)}</div>
         </Field>
         <Field label="Description" className="sm:col-span-2"><Textarea rows={2} value={form.description || ''} onChange={set('description')} /></Field>
       </form>

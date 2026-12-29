@@ -3,9 +3,9 @@ import { CalendarDays, Clock, History, Pencil, Plus, Radio, Timer, UserCheck, Us
 import toast from 'react-hot-toast';
 import { api, errMsg } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { useApi } from '../hooks/useApi';
+import { useApi, useTick } from '../hooks/useApi';
 import { useDepartments, useDirectory, userOptions } from '../hooks/useLookups';
-import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, Field, Input, Modal, PageHeader, PageLoader, Select, StatCard, StatusBadge, Tabs, Textarea, UserCell, cx } from '../components/ui';
+import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, Field, Input, Modal, PageHeader, PageLoader, Table, Select, StatCard, StatGrid, StatusBadge, Tabs, Textarea, UserCell, cx } from '../components/ui';
 import CheckInPanel from '../components/CheckInPanel';
 import AttendanceCalendar from '../components/AttendanceCalendar';
 import { dateKey, fmtDate, fmtDateTime, fmtHHMM, fmtMinutes, fmtTime, monthKey } from '../lib/format';
@@ -52,14 +52,14 @@ function MyAttendance() {
         <CheckInPanel />
         <Card className="p-5 lg:col-span-2">{loading && !data ? <PageLoader /> : <AttendanceCalendar month={month} onMonth={setMonth} days={data?.days} />}</Card>
       </div>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <StatGrid className="grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
         <StatCard label="Present" value={s.present ?? 0} icon={UserCheck} tone="green" />
         <StatCard label="Late" value={s.late ?? 0} icon={Clock} tone="amber" />
         <StatCard label="Half days" value={s.halfDay ?? 0} icon={Timer} tone="orange" />
         <StatCard label="Absent" value={s.absent ?? 0} icon={UserX} tone="red" />
         <StatCard label="Hours worked" value={fmtMinutes(s.workedMinutes)} icon={Zap} tone="blue" />
         <StatCard label="Overtime" value={fmtMinutes(s.overtimeMinutes)} icon={History} tone="violet" />
-      </div>
+      </StatGrid>
       <Card>
         <CardHeader icon={History} title="Attendance history" subtitle="Records are created automatically from your check-ins. Only an admin can correct them." />
         <HistoryTable rows={history.map((d) => ({ ...d.record, dayStatus: d.status }))} />
@@ -72,7 +72,7 @@ function HistoryTable({ rows, showUser, onEdit }) {
   if (!rows.length) return <EmptyState compact icon={CalendarDays} title="No attendance records" />;
   return (
     <div className="overflow-x-auto scrollbar-thin">
-      <table className="table">
+      <Table>
         <thead>
           <tr>
             <th>Date</th>
@@ -92,16 +92,16 @@ function HistoryTable({ rows, showUser, onEdit }) {
         <tbody>
           {rows.map((r) => (
             <tr key={r._id}>
-              <td className="whitespace-nowrap font-medium">{fmtDate(r.date, 'EEE, dd MMM')}</td>
+              <td className="whitespace-nowrap font-bold">{fmtDate(r.date, 'EEE, dd MMM')}</td>
               {showUser && <td><UserCell user={r.user} sub={r.user?.department?.name} /></td>}
               <td className="whitespace-nowrap text-muted">{fmtHHMM(r.expectedIn)} – {fmtHHMM(r.expectedOut)}</td>
-              <td className="tabular">{fmtTime(r.checkIn)}</td>
-              <td className="tabular">{r.checkOut ? fmtTime(r.checkOut) : r.checkIn ? (r.date === dateKey() ? <Badge tone="green">Working</Badge> : <Badge tone="red">Missing</Badge>) : '—'}</td>
-              <td className={cx('text-right tabular', r.lateMinutes > 10 && 'font-medium text-amber-700')}>{r.lateMinutes ? `${r.lateMinutes}m` : '—'}</td>
+              <td className="whitespace-nowrap tabular">{fmtTime(r.checkIn)}</td>
+              <td className="whitespace-nowrap tabular">{r.checkOut ? fmtTime(r.checkOut) : r.checkIn ? (r.date === dateKey() ? <Badge tone="green">Working</Badge> : <Badge tone="red">Missing</Badge>) : '—'}</td>
+              <td className={cx('text-right tabular', r.lateMinutes > 10 && 'font-bold text-amber-700')}>{r.lateMinutes ? `${r.lateMinutes}m` : '—'}</td>
               <td className={cx('text-right tabular', r.earlyMinutes > 0 && 'text-orange-700')}>{r.earlyMinutes ? `${r.earlyMinutes}m` : '—'}</td>
-              <td className="text-right text-muted tabular">{r.breakMinutes ? fmtMinutes(r.breakMinutes) : '—'}</td>
-              <td className="text-right font-medium tabular">{r.workedMinutes ? fmtMinutes(r.workedMinutes) : '—'}</td>
-              <td className="text-right tabular">{r.overtimeMinutes ? <span className="text-violet-700">{fmtMinutes(r.overtimeMinutes)}</span> : '—'}</td>
+              <td className="text-right whitespace-nowrap text-muted tabular">{r.breakMinutes ? fmtMinutes(r.breakMinutes) : '—'}</td>
+              <td className="text-right font-bold whitespace-nowrap tabular">{r.workedMinutes ? fmtMinutes(r.workedMinutes) : '—'}</td>
+              <td className="text-right whitespace-nowrap tabular">{r.overtimeMinutes ? <span className="text-violet-700">{fmtMinutes(r.overtimeMinutes)}</span> : '—'}</td>
               <td>
                 <div className="flex items-center gap-1.5">
                   <StatusBadge status={r.status} />
@@ -116,12 +116,56 @@ function HistoryTable({ rows, showUser, onEdit }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </div>
   );
 }
 
 /* --------------------------------- Staff --------------------------------- */
+const minuteOf = (d) => { const t = new Date(d); return t.getHours() * 60 + t.getMinutes(); };
+const hhmm = (s) => (s ? Number(s.slice(0, 2)) * 60 + Number(s.slice(3)) : null);
+
+/** Shared time axis for everyone on the board, rounded out to whole hours. */
+function railScale(rows) {
+  const t = rows.flatMap((r) => [hhmm(r.schedule?.start), hhmm(r.schedule?.end), r.record?.checkIn && minuteOf(r.record.checkIn), r.record?.checkOut && minuteOf(r.record.checkOut)]).filter((v) => typeof v === 'number');
+  const lo = Math.floor((t.length ? Math.min(...t) : 540) / 60) * 60;
+  const hi = Math.min(1440, Math.max(lo + 120, Math.ceil((t.length ? Math.max(...t) : 1080) / 60) * 60));
+  return { lo, hi, pct: (m) => Math.max(0, Math.min(100, ((m - lo) / (hi - lo)) * 100)) };
+}
+
+function RailTicks({ scale }) {
+  const span = (scale.hi - scale.lo) / 60;
+  const step = Math.max(1, Math.ceil(span / 5));
+  const ticks = [];
+  for (let h = scale.lo / 60; h < scale.hi / 60; h += step) ticks.push(h);
+  return (
+    <span className="relative block h-4">
+      {ticks.map((h) => <span key={h} className="absolute text-[11.5px] tabular" style={{ left: `${scale.pct(h * 60)}%` }}>{((h + 11) % 12) + 1} {h % 24 >= 12 ? 'PM' : 'AM'}</span>)}
+    </span>
+  );
+}
+
+/** Scheduled window (pale), time at work (solid) and breaks (amber) on one line. */
+function ShiftRail({ row, scale }) {
+  useTick(60000);
+  const { schedule, record } = row;
+  const now = minuteOf(new Date());
+  const span = (a, b) => ({ left: `${scale.pct(a)}%`, width: `${Math.max(0, scale.pct(b) - scale.pct(a))}%` });
+  const s = hhmm(schedule?.start);
+  const e = hhmm(schedule?.end);
+  const start = record?.checkIn ? minuteOf(record.checkIn) : null;
+  const end = record?.checkOut ? minuteOf(record.checkOut) : now;
+  const label = record?.checkIn ? `In ${fmtTime(record.checkIn)}, ${record.checkOut ? `out ${fmtTime(record.checkOut)}` : 'still here'}` : 'No check-in today';
+  return (
+    <div className="relative h-7" role="img" aria-label={label} title={label}>
+      {s !== null && e !== null && <span className="absolute top-2 h-3 rounded-[3px] bg-brand-100" style={span(s, e)} />}
+      {start !== null && <span className={cx('absolute top-2 h-3 rounded-[3px]', record.checkOut ? 'bg-brand-300' : 'bg-brand-500')} style={span(start, Math.max(start, end))} />}
+      {(record?.breaks || []).map((b, i) => <span key={i} className="absolute top-2 h-3 min-w-[4px] bg-amber-400 ring-2 ring-surface" style={span(minuteOf(b.start), b.end ? minuteOf(b.end) : now)} />)}
+      {now >= scale.lo && now <= scale.hi && <span className="absolute inset-y-0 w-px bg-ink/45" style={{ left: `${scale.pct(now)}%` }} />}
+    </div>
+  );
+}
+
 function LiveBoard() {
   const { isAdmin } = useAuth();
   const [department, setDepartment] = useState('');
@@ -141,44 +185,47 @@ function LiveBoard() {
     off: rows.filter((r) => ['on-leave', 'weekly-off', 'holiday'].includes(r.state)),
   };
 
+  const scale = railScale(rows);
+
   return (
-    <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+    <div className="space-y-6">
+      <StatGrid className="grid-cols-2 md:grid-cols-5">
         <StatCard label="Working now" value={count(['working'])} icon={Zap} tone="green" />
         <StatCard label="On break" value={count(['on-break'])} icon={Clock} tone="amber" />
         <StatCard label="Checked out" value={count(['checked-out'])} icon={UserCheck} tone="slate" />
         <StatCard label="Absent / not in" value={count(['absent', 'not-checked-in'])} icon={UserX} tone="red" />
         <StatCard label="Late today" value={rows.filter((r) => r.record?.status === 'late').length} icon={Timer} tone="orange" />
-      </div>
+      </StatGrid>
       <Card>
-        <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
-          <span className="flex items-center gap-2 text-[13px] font-semibold"><Radio className="size-4 text-emerald-600" /> Live · {fmtDate(data.date, 'EEEE, dd MMM')}</span>
+        <div className="flex flex-wrap items-center gap-3 px-5 py-4">
+          <h2 className="flex items-center gap-2.5 text-[17px] font-bold tracking-[-0.025em]"><Radio className="size-[18px] text-emerald-600" /> {fmtDate(data.date, 'EEEE, dd MMMM')}</h2>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <Select value={filter} onChange={(e) => setFilter(e.target.value)} className="w-44" options={[{ value: 'all', label: `Everyone (${rows.length})` }, { value: 'working', label: `Working (${groups.working.length})` }, { value: 'out', label: `Checked out (${groups.out.length})` }, { value: 'missing', label: `Not in (${groups.missing.length})` }, { value: 'off', label: `Off / leave (${groups.off.length})` }]} />
             {isAdmin && <Select value={department} onChange={(e) => setDepartment(e.target.value)} className="w-44" placeholder="All departments" options={depts.map((d) => ({ value: d._id, label: d.name }))} />}
           </div>
         </div>
         <div className="overflow-x-auto scrollbar-thin">
-          <table className="table">
+          <Table className="[&_td]:px-3 [&_th]:px-3 [&_td:first-child]:pl-5 [&_th:first-child]:pl-5">
             <thead>
-              <tr><th>Employee</th><th>Status</th><th>Expected in</th><th>Actual in</th><th>Expected out</th><th>Actual out</th><th className="text-right">Late</th><th className="text-right">Breaks</th><th className="text-right">Worked</th></tr>
+              <tr><th>Employee</th><th>Status</th><th className="min-w-[190px]"><RailTicks scale={scale} /></th><th>Expected in</th><th>Actual in</th><th>Expected out</th><th>Actual out</th><th className="text-right">Late</th><th className="text-right">Breaks</th><th className="text-right">Worked</th></tr>
             </thead>
             <tbody>
               {groups[filter].map((r) => (
                 <tr key={r.user._id}>
                   <td><UserCell user={r.user} sub={`${r.user.employeeId || ''} · ${r.user.department?.name || ''}`} /></td>
                   <td><StatusBadge status={r.state} /></td>
-                  <td className="text-muted tabular">{fmtHHMM(r.schedule?.start)}</td>
+                  <td><ShiftRail row={r} scale={scale} /></td>
+                  <td className="whitespace-nowrap text-muted tabular">{fmtHHMM(r.schedule?.start)}</td>
                   <td className="whitespace-nowrap tabular">{r.record?.checkIn ? fmtTime(r.record.checkIn) : '—'}</td>
-                  <td className="text-muted tabular">{fmtHHMM(r.schedule?.end)}</td>
+                  <td className="whitespace-nowrap text-muted tabular">{fmtHHMM(r.schedule?.end)}</td>
                   <td className="whitespace-nowrap tabular">{r.record?.checkOut ? fmtTime(r.record.checkOut) : '—'}</td>
-                  <td className={cx('text-right tabular', r.record?.status === 'late' && 'font-medium text-amber-700')}>{r.record?.lateMinutes ? `${r.record.lateMinutes}m` : '—'}</td>
+                  <td className={cx('text-right tabular', r.record?.status === 'late' && 'font-bold text-amber-700')}>{r.record?.lateMinutes ? `${r.record.lateMinutes}m` : '—'}</td>
                   <td className="text-right text-muted tabular">{r.record?.breaks?.length ? `${r.record.breaks.length}×` : '—'}</td>
-                  <td className="text-right font-medium tabular">{r.workedMinutes ? fmtMinutes(r.workedMinutes) : '—'}</td>
+                  <td className="text-right font-bold whitespace-nowrap tabular">{r.workedMinutes ? fmtMinutes(r.workedMinutes) : '—'}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
           {!groups[filter].length && <EmptyState compact title="No one in this group" />}
         </div>
       </Card>
@@ -271,13 +318,13 @@ function CorrectionModal({ record, manual, open, onClose }) {
       </form>
       {record?.corrections?.length > 0 && (
         <div className="mt-5 border-t border-line pt-4">
-          <h4 className="mb-2 text-[12.5px] font-semibold text-gray-700">Audit trail</h4>
+          <h4 className="mb-2 text-[12.5px] font-bold text-gray-700">Audit trail</h4>
           <ul className="space-y-2 text-[12.5px]">
             {record.corrections.map((c) => (
-              <li key={c._id} className="rounded-lg bg-gray-50 px-3 py-2">
-                <span className="font-medium">{c.by?.name || 'Admin'}</span> · {fmtDateTime(c.at)}
+              <li key={c._id} className="well px-3 py-2">
+                <span className="font-bold">{c.by?.name || 'Admin'}</span> · {fmtDateTime(c.at)}
                 <div className="text-gray-600">{c.reason}</div>
-                <div className="text-[11.5px] text-muted">
+                <div className="text-[12px] text-muted">
                   {timeOf(c.before?.checkIn) || '—'}–{timeOf(c.before?.checkOut) || '—'} ({c.before?.status}) → {timeOf(c.after?.checkIn) || '—'}–{timeOf(c.after?.checkOut) || '—'} ({c.after?.status})
                 </div>
               </li>
@@ -304,7 +351,7 @@ function EmployeeCalendar() {
         {loading && !data ? <PageLoader /> : <AttendanceCalendar month={month} onMonth={setMonth} days={data?.days} />}
       </Card>
       <Card className="p-5">
-        <h3 className="font-semibold">{data?.user?.name}</h3>
+        <h3 className="text-[19px] font-bold tracking-[-0.03em]">{data?.user?.name}</h3>
         <p className="text-[12.5px] text-muted">{data?.user?.designation} · Shift {fmtHHMM(data?.user?.schedule?.start)} – {fmtHHMM(data?.user?.schedule?.end)}</p>
         <dl className="mt-4 grid grid-cols-2 gap-3">
           {[
@@ -312,9 +359,9 @@ function EmployeeCalendar() {
             ['Half days', s.halfDay ?? 0], ['Absent', s.absent ?? 0], ['Leave', s.leave ?? 0], ['Holidays', s.holiday ?? 0],
             ['Hours', fmtMinutes(s.workedMinutes)], ['Overtime', fmtMinutes(s.overtimeMinutes)], ['Late minutes', s.lateMinutes ?? 0], ['Missing check-outs', s.missingCheckout ?? 0],
           ].map(([k, v]) => (
-            <div key={k} className="rounded-lg bg-gray-50 px-3 py-2">
-              <dt className="text-[11.5px] text-muted">{k}</dt>
-              <dd className="text-[16px] font-semibold tabular">{v}</dd>
+            <div key={k} className="well px-3.5 py-3">
+              <dt className="text-[12px] font-semibold text-muted">{k}</dt>
+              <dd className="figure mt-1 text-[20px] leading-none">{v}</dd>
             </div>
           ))}
         </dl>

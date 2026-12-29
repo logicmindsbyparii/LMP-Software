@@ -1,10 +1,15 @@
-import { useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, CalendarCheck2, ClipboardCheck, Eye, EyeOff, LineChart, Lock, User } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Lock, User } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import { errMsg } from '../api/client';
 import { Button } from '../components/ui';
+import { Logo } from '../components/Brand';
+import { canRender3D } from '../three/webgl';
+import still from '../assets/login-scene.webp';
+
+const BlockField = lazy(() => import('../three/BlockField'));
 
 export default function Login() {
   const { user, login } = useAuth();
@@ -15,6 +20,7 @@ export default function Login() {
   const [error, setError] = useState('');
   const navigate = useNavigate();
   const location = useLocation();
+  const stage = useRef(null);
 
   if (user) return <Navigate to="/" replace />;
 
@@ -34,64 +40,55 @@ export default function Login() {
   };
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
-      <div className="relative hidden overflow-hidden bg-navy-950 p-12 text-white lg:flex lg:flex-col">
-        <div className="absolute -top-40 -right-40 size-[520px] rounded-full bg-[#257de0]/20 blur-3xl" />
-        <div className="absolute -bottom-48 -left-24 size-[460px] rounded-full bg-navy-500/25 blur-3xl" />
-        <div className="relative flex items-center gap-2.5">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-white/10 ring-1 ring-white/15">
-            <svg viewBox="0 0 32 32" className="size-5"><path d="M21 11.5a7 7 0 1 0 0 9" stroke="#fff" strokeWidth="3" fill="none" strokeLinecap="round" /><circle cx="22" cy="16" r="2" fill="#5aa2f0" /></svg>
-          </span>
-          <span className="text-lg font-semibold">Compy · Work OS</span>
+    <main className="app-canvas grid min-h-screen gap-5 p-4 lg:grid-cols-[1.15fr_1fr] lg:gap-8 lg:p-7">
+      <section ref={stage} className="deck relative flex flex-col justify-between gap-10 overflow-hidden rounded-xl p-6 sm:p-10 lg:p-12">
+        <div className="absolute inset-0 -z-10 bg-cover bg-center" style={{ backgroundImage: `url(${still})` }}>
+          {canRender3D() && (
+            <Suspense fallback={null}>
+              <div className="size-full animate-fade-in"><BlockField eventSource={stage} /></div>
+            </Suspense>
+          )}
         </div>
-        <div className="relative mt-auto max-w-md">
-          <h1 className="text-[34px] leading-tight font-semibold tracking-tight">Run your whole company from one calm, clear workspace.</h1>
-          <p className="mt-4 text-navy-200">Attendance, tasks, projects, daily reports and team dashboards — live, in one place.</p>
-          <div className="mt-10 space-y-4">
-            {[
-              [CalendarCheck2, 'One-click check-in & real-time attendance'],
-              [ClipboardCheck, 'Tasks, reviews and daily work reports'],
-              [LineChart, 'Productivity analytics with Excel & PDF export'],
-            ].map(([Icon, text]) => (
-              <div key={text} className="flex items-center gap-3 text-[14px] text-navy-100">
-                <span className="flex size-8 items-center justify-center rounded-lg bg-white/10"><Icon className="size-4" /></span>
-                {text}
-              </div>
-            ))}
-          </div>
+        <div className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(115deg,rgb(2_94_151/.96)_0%,rgb(2_94_151/.72)_48%,rgb(2_94_151/.1)_90%)]" />
+        <Logo className="w-[170px] sm:w-[240px]" />
+        <div className="hidden lg:block">
+          <p className="display max-w-[8.2em] text-[clamp(40px,4.4vw,70px)] leading-[1] text-balance">Your whole company, in one place.</p>
+          <p className="mt-6 max-w-[40ch] text-[16px] leading-relaxed text-brand-50">Attendance, tasks, projects, daily reports and client work, updated the moment they change.</p>
         </div>
-        <p className="relative mt-12 text-[12px] text-navy-400">© {new Date().getFullYear()} Compy. Internal use only.</p>
-      </div>
+        <p className="hidden text-[12.5px] text-brand-50 lg:block">© {new Date().getFullYear()} Logic Minds by Parii. Internal use only.</p>
+      </section>
 
-      <div className="flex items-center justify-center p-6 sm:p-12">
-        <form onSubmit={submit} className="w-full max-w-sm animate-slide-up">
-          <h2 className="text-[24px] font-semibold tracking-tight">Sign in</h2>
-          <p className="mt-1.5 text-[13.5px] text-muted">Use your work email or employee ID.</p>
+      <section className="flex items-center justify-center max-lg:items-start">
+        <div className="card w-full max-w-[480px] px-6 py-9 sm:px-11 sm:py-12">
+          <form onSubmit={submit} className="w-full">
+            <h1 className="display text-[38px] leading-none">Sign in</h1>
+            <p className="mt-3 text-[14.5px] text-muted">Use your work email or employee ID.</p>
 
-          <label className="mt-8 block">
-            <span className="label">Email or Employee ID</span>
-            <div className="relative">
-              <User className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-gray-400" />
-              <input className="input h-11 pl-9" value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="name@company.local or EMP001" autoComplete="username" autoFocus required />
-            </div>
-          </label>
-          <label className="mt-4 block">
-            <span className="label">Password</span>
-            <div className="relative">
-              <Lock className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-gray-400" />
-              <input className="input h-11 pr-10 pl-9" type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" required />
-              <button type="button" onClick={() => setShow((s) => !s)} className="absolute top-1/2 right-3 -translate-y-1/2 text-gray-400 hover:text-gray-600" aria-label={show ? 'Hide password' : 'Show password'}>
-                {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-              </button>
-            </div>
-          </label>
-          {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">{error}</p>}
-          <Button type="submit" size="lg" className="mt-6 w-full" loading={busy}>
-            Sign in <ArrowRight className="size-4" />
-          </Button>
-          <p className="mt-6 text-center text-[12px] text-muted">Forgot your password? Ask your administrator to reset it.</p>
-        </form>
-      </div>
-    </div>
+            <label className="mt-9 block">
+              <span className="label">Email or employee ID</span>
+              <span className="relative block">
+                <User className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-gray-400" />
+                <input className="input h-[52px] pl-11 " value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="name@company.local or EMP001" autoComplete="username" autoFocus required />
+              </span>
+            </label>
+            <label className="mt-5 block">
+              <span className="label">Password</span>
+              <span className="relative block">
+                <Lock className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-gray-400" />
+                <input className="input h-[52px] pr-12 pl-11 " type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" required />
+                <button type="button" onClick={() => setShow((s) => !s)} className="absolute top-1/2 right-2 flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-ink" aria-label={show ? 'Hide password' : 'Show password'}>
+                  {show ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
+                </button>
+              </span>
+            </label>
+            {error && <p role="alert" className="mt-4 rounded-md bg-red-50 px-3.5 py-2.5 text-[13.5px] font-semibold text-red-700">{error}</p>}
+            <Button type="submit" size="lg" className="mt-7 h-[52px] w-full text-[15.5px]" loading={busy}>
+              Sign in <ArrowRight className="size-[18px]" />
+            </Button>
+            <p className="mt-7 text-[13px] text-muted">Forgot your password? Ask your administrator to reset it.</p>
+          </form>
+        </div>
+      </section>
+    </main>
   );
 }

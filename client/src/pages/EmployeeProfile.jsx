@@ -29,21 +29,28 @@ export default function EmployeeProfile() {
 
   return (
     <div className="space-y-6">
-      <Link to="/employees" className="inline-flex items-center gap-1 text-[12.5px] font-medium text-muted hover:text-ink"><ArrowLeft className="size-3.5" /> Employees</Link>
-      <Card className="flex flex-col gap-5 p-6 sm:flex-row sm:items-center">
-        <Avatar user={u} size={72} />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2"><h1 className="text-[21px] font-semibold">{u.name}</h1><Badge tone={u.status === 'active' ? 'green' : 'gray'} dot>{u.status}</Badge>{u.role !== 'employee' && <Badge tone="violet">{u.role === 'admin' ? 'Super Admin' : 'Team Leader'}</Badge>}</div>
-          <p className="text-[13.5px] text-muted">{u.designation || 'Employee'} · {u.department?.name || 'No department'} · {u.employeeId}</p>
-          <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px] text-gray-600">
-            <span className="flex items-center gap-1.5"><Mail className="size-3.5" />{u.email}</span>
-            {u.phone && <span className="flex items-center gap-1.5"><Phone className="size-3.5" />{u.phone}</span>}
-            <span className="flex items-center gap-1.5"><Clock className="size-3.5" />{fmtHHMM(u.schedule?.start)} – {fmtHHMM(u.schedule?.end)}</span>
-            <span className="flex items-center gap-1.5"><CalendarDays className="size-3.5" />Off: {(u.weeklyOff || []).map((d) => DAYS[d]).join(', ') || 'None'}</span>
+      <Link to="/employees" className="inline-flex items-center gap-1 text-[12.5px] font-bold text-muted hover:text-ink"><ArrowLeft className="size-3.5" /> Employees</Link>
+      <section className="deck overflow-hidden rounded-xl">
+        <div className="flex flex-col gap-6 px-6 pt-8 pb-7 sm:flex-row sm:items-center sm:px-8">
+          <Avatar user={u} size={104} className="ring-4 ring-white/25" />
+          <div className="min-w-0 flex-1">
+            <h1 className="display text-[34px] leading-[1.05] sm:text-[42px]">{u.name}</h1>
+            <p className="mt-2 text-[15px] text-brand-50">{u.designation || 'Employee'}, {u.department?.name || 'no department'}</p>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              <Badge tone={u.status === 'active' ? 'green' : 'gray'} dot>{u.status[0].toUpperCase() + u.status.slice(1).replace('-', ' ')}</Badge>
+              {u.role !== 'employee' && <Badge tone="violet">{u.role === 'admin' ? 'Super Admin' : 'Team Leader'}</Badge>}
+              <Badge tone="blue">{u.employeeId}</Badge>
+            </div>
           </div>
+          {isAdmin && <Button variant="light" icon={Pencil} onClick={() => setEditing(u)}>Edit profile</Button>}
         </div>
-        {isAdmin && <Button variant="secondary" icon={Pencil} onClick={() => setEditing(u)}>Edit profile</Button>}
-      </Card>
+        <div className="grid gap-x-8 gap-y-3 bg-brand-950/20 px-6 py-4 text-[13.5px] font-semibold sm:grid-cols-2 sm:px-8 xl:grid-cols-4">
+          <span className="flex items-center gap-2 truncate"><Mail className="size-4 shrink-0 text-brand-200" />{u.email}</span>
+          <span className="flex items-center gap-2"><Phone className="size-4 shrink-0 text-brand-200" />{u.phone || 'No phone number'}</span>
+          <span className="flex items-center gap-2"><Clock className="size-4 shrink-0 text-brand-200" />{fmtHHMM(u.schedule?.start)} – {fmtHHMM(u.schedule?.end)}</span>
+          <span className="flex items-center gap-2"><CalendarDays className="size-4 shrink-0 text-brand-200" />Off: {(u.weeklyOff || []).map((d) => DAYS[d]).join(', ') || 'None'}</span>
+        </div>
+      </section>
 
       <Tabs value={tab} onChange={setTab} tabs={[{ value: 'overview', label: 'Overview' }, { value: 'tasks', label: 'Tasks', count: open.length }, { value: 'reports', label: 'Daily reports', count: reports.length }]} />
 
@@ -52,7 +59,7 @@ export default function EmployeeProfile() {
           <Card className="p-5 lg:col-span-2">{att ? <AttendanceCalendar month={month} onMonth={setMonth} days={att.days} /> : <PageLoader />}</Card>
           <Card>
             <CardHeader icon={Briefcase} title="This month" />
-            <dl className="grid grid-cols-2 gap-4 px-5 pb-5">
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-4 px-5 pb-5">
               <KeyValue label="Attendance">{`${s.attendanceRate ?? 0}%`}</KeyValue>
               <KeyValue label="Present">{s.present ?? 0}</KeyValue>
               <KeyValue label="Late">{s.late ?? 0}</KeyValue>
@@ -72,7 +79,7 @@ export default function EmployeeProfile() {
       {tab === 'tasks' && (
         tasks.length === 0 ? <Card><EmptyState title="No tasks assigned" /></Card> : (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {tasks.map((t) => <div key={t._id} className="relative"><TaskCard task={t} onOpen={() => setOpenTask(t._id)} showAssignee={false} /><StatusBadge status={t.status} className="absolute top-3 right-3" /></div>)}
+            {tasks.map((t) => <TaskCard key={t._id} task={t} onOpen={() => setOpenTask(t._id)} showAssignee={false} status />)}
           </div>
         )
       )}

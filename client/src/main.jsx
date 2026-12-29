@@ -15,8 +15,9 @@ createRoot(document.getElementById('root')).render(
           <App />
           <Toaster
             position="top-right"
+            containerStyle={{ top: 84 }}
             toastOptions={{
-              style: { fontSize: '13.5px', borderRadius: '10px', border: '1px solid #e7e9f0', boxShadow: '0 12px 32px -8px rgba(16,24,40,.18)' },
+              style: { fontSize: '13.5px', fontWeight: 600, color: '#0a2233', borderRadius: '14px', background: '#eef4f9', boxShadow: '0 24px 48px -20px rgba(6,35,56,.4)' },
               success: { iconTheme: { primary: '#059669', secondary: '#fff' } },
             }}
           />

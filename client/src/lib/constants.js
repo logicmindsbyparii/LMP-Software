@@ -21,16 +21,16 @@ export const APPROVALS = ['Not Sent', 'Pending', 'Approved', 'Changes Requested'
 
 // Badge tones → tailwind classes (always paired with a text label).
 export const TONES = {
-  gray: 'bg-gray-100 text-gray-700 ring-gray-200',
-  slate: 'bg-slate-100 text-slate-700 ring-slate-200',
-  blue: 'bg-blue-50 text-blue-700 ring-blue-200',
-  navy: 'bg-navy-50 text-navy-700 ring-navy-200',
-  violet: 'bg-violet-50 text-violet-700 ring-violet-200',
-  green: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-  amber: 'bg-amber-50 text-amber-800 ring-amber-200',
-  orange: 'bg-orange-50 text-orange-700 ring-orange-200',
-  red: 'bg-red-50 text-red-700 ring-red-200',
-  sky: 'bg-sky-50 text-sky-700 ring-sky-200',
+  gray: 'bg-gray-100 text-gray-700',
+  slate: 'bg-slate-100 text-slate-700',
+  blue: 'bg-brand-50 text-brand-600',
+  navy: 'bg-brand-100 text-brand-800',
+  violet: 'bg-violet-50 text-violet-700',
+  green: 'bg-emerald-50 text-emerald-800',
+  amber: 'bg-amber-50 text-amber-800',
+  orange: 'bg-orange-50 text-orange-800',
+  red: 'bg-red-50 text-red-700',
+  sky: 'bg-sky-50 text-sky-700',
 };
 
 export const STATUS_TONE = {
@@ -58,24 +58,24 @@ export const STATUS_LABEL = {
 
 // Calendar dot / fill colours for attendance days (light fills, readable text).
 export const ATT_DAY_STYLE = {
-  present: 'bg-emerald-100 text-emerald-800',
-  late: 'bg-amber-100 text-amber-900',
-  'half-day': 'bg-orange-100 text-orange-800',
-  absent: 'bg-red-100 text-red-800',
-  leave: 'bg-violet-100 text-violet-800',
-  holiday: 'bg-sky-100 text-sky-800',
+  present: 'bg-brand-500 text-white',
+  late: 'bg-amber-300 text-amber-950',
+  'half-day': 'bg-orange-200 text-orange-950',
+  absent: 'bg-red-600 text-white',
+  leave: 'bg-violet-200 text-violet-950',
+  holiday: 'bg-brand-100 text-brand-800',
   'weekly-off': 'bg-gray-100 text-gray-500',
-  pending: 'bg-white text-gray-500 ring-1 ring-inset ring-dashed ring-gray-300',
+  pending: 'bg-surface text-gray-600 ring-1 ring-inset ring-gray-300',
 };
 
 // Validated categorical palette (fixed order – colour follows the entity, never its rank).
-export const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
+export const SERIES = ['#0380cb', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
 
 // Calendar item colours by type.
 export const CAL_COLORS = {
-  meeting: { bg: 'bg-blue-50', text: 'text-blue-800', dot: 'bg-blue-500', label: 'Meeting' },
+  meeting: { bg: 'bg-brand-100', text: 'text-brand-800', dot: 'bg-brand-500', label: 'Meeting' },
   'client-meeting': { bg: 'bg-violet-50', text: 'text-violet-800', dot: 'bg-violet-500', label: 'Client meeting' },
-  holiday: { bg: 'bg-sky-100', text: 'text-sky-900', dot: 'bg-sky-500', label: 'Holiday' },
+  holiday: { bg: 'bg-teal-50', text: 'text-teal-900', dot: 'bg-teal-500', label: 'Holiday' },
   event: { bg: 'bg-pink-50', text: 'text-pink-800', dot: 'bg-pink-500', label: 'Company event' },
   deadline: { bg: 'bg-red-50', text: 'text-red-800', dot: 'bg-red-500', label: 'Deadline' },
   other: { bg: 'bg-gray-100', text: 'text-gray-700', dot: 'bg-gray-500', label: 'Other' },
