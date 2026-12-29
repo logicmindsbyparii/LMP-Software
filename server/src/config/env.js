@@ -1,5 +1,8 @@
 import 'dotenv/config';
 import path from 'path';
+
+// Hosts like Vercel run in UTC and reserve TZ, so APP_TZ (e.g. Asia/Kolkata) sets the zone used for attendance times.
+if (process.env.APP_TZ) process.env.TZ = process.env.APP_TZ;
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -10,7 +13,10 @@ export const DATA_DIR = path.join(ROOT_DIR, 'data');
 
 export const env = {
   port: Number(process.env.PORT) || 5000,
-  mongoUri: process.env.MONGO_URI || '',
+  mongoUri: process.env.MONGO_URI || process.env.MONGODB_URI || '', // MONGODB_URI is what the Vercel MongoDB Atlas integration sets
+  onVercel: Boolean(process.env.VERCEL),
+  // Uploads go to Vercel Blob when its token is present (needed on Vercel, whose disk is read-only)
+  blobToken: process.env.BLOB_READ_WRITE_TOKEN || '',
   jwtSecret: process.env.JWT_SECRET || 'dev-only-secret',
   jwtExpires: process.env.JWT_EXPIRES || '7d',
   clientUrls: (process.env.CLIENT_URL || 'http://localhost:5173').split(',').map((s) => s.trim()),

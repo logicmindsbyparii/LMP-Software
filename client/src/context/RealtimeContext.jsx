@@ -5,6 +5,7 @@ import { useAuth } from './AuthContext';
 import { api } from '../api/client';
 
 const RealtimeContext = createContext(null);
+const REALTIME = import.meta.env.VITE_REALTIME !== 'off';
 
 export function RealtimeProvider({ children }) {
   const { token } = useAuth();
@@ -17,8 +18,39 @@ export function RealtimeProvider({ children }) {
     api.get('/notifications', { params: { limit: 1 } }).then((r) => setUnread(r.data.unread)).catch(() => {});
   }, []);
 
+  // Hosts without WebSockets (Vercel) build with VITE_REALTIME=off: check for changes once a minute instead.
   useEffect(() => {
-    if (!token) return;
+    if (!token || REALTIME) return;
+    let last = null;
+    const poll = async (refreshPages) => {
+      if (document.hidden) return;
+      try {
+        const { data } = await api.get('/notifications', { params: { limit: 1 } });
+        setConnected(true);
+        setUnread(data.unread);
+        const newest = data.items?.[0];
+        if (last !== null && data.unread > last) {
+          setNotifVersion((v) => v + 1);
+          if (newest?.title) toast(newest.title + (newest.message ? ` — ${newest.message}` : ''), { icon: '🔔', duration: 5000 });
+        }
+        last = data.unread;
+        if (refreshPages) listeners.current.forEach((l) => l(['*']));
+      } catch {
+        setConnected(false);
+      }
+    };
+    poll(false);
+    const id = setInterval(() => poll(true), 60_000);
+    const onVisible = () => !document.hidden && poll(true);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [token]);
+
+  useEffect(() => {
+    if (!token || !REALTIME) return;
     refreshUnread();
     const socket = io({ auth: { token }, transports: ['websocket', 'polling'] });
     socket.on('connect', () => setConnected(true));
@@ -57,7 +89,7 @@ export function useLiveTopics(topics, callback) {
     let t;
     const wanted = key.split(',');
     const off = subscribe((changed) => {
-      if (!changed.some((c) => wanted.includes(c))) return;
+      if (!changed.includes('*') && !changed.some((c) => wanted.includes(c))) return;
       clearTimeout(t);
       t = setTimeout(() => cb.current(), 350);
     });

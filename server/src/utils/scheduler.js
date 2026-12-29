@@ -57,15 +57,16 @@ async function attendanceReminders() {
   }
 }
 
+export async function runReminders() {
+  try {
+    await taskReminders();
+    await attendanceReminders();
+  } catch (e) {
+    console.error('[scheduler]', e.message);
+  }
+}
+
 export function startScheduler() {
-  const run = async () => {
-    try {
-      await taskReminders();
-      await attendanceReminders();
-    } catch (e) {
-      console.error('[scheduler]', e.message);
-    }
-  };
-  setTimeout(run, 10_000);
-  setInterval(run, 5 * 60 * 1000);
+  setTimeout(runReminders, 10_000);
+  setInterval(runReminders, 5 * 60 * 1000);
 }

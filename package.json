@@ -2,6 +2,7 @@
   "name": "compy-workspace",
   "private": true,
   "version": "1.0.0",
+  "type": "module",
   "description": "IT company employee, attendance, task & project management system",
   "scripts": {
     "install:all": "npm install && npm --prefix server install && npm --prefix client install",
@@ -13,5 +14,8 @@
   },
   "devDependencies": {
     "concurrently": "^9.1.0"
+  },
+  "dependencies": {
+    "@vercel/functions": "^4.0.8"
   }
 }

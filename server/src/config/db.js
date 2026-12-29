@@ -7,6 +7,7 @@ let embedded = null;
 
 export async function connectDB() {
   let uri = env.mongoUri;
+  if (!uri && env.onVercel) throw new Error('MONGODB_URI is not set: connect a MongoDB Atlas database to this Vercel project');
   if (!uri) {
     // No external database configured: run an embedded MongoDB that persists to disk.
     const { MongoMemoryServer } = await import('mongodb-memory-server');
