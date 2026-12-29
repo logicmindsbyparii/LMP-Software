@@ -1,3 +1,9 @@
+git clone https://github.com/logicmindsbyparii/LMP-Software.git
+cd LMP-Software
+npm run install:all
+copy server\.env.example server\.env
+npm run dev
+
 # Compy · Work OS
 
 Employee, attendance, task, project and reporting system for an IT company.
