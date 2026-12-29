@@ -1,0 +1,133 @@
+import { useState } from 'react';
+import { Check, Plane, Plus, X } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { differenceInCalendarDays } from 'date-fns';
+import { api, errMsg } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { useApi } from '../hooks/useApi';
+import { Button, Card, EmptyState, ErrorState, Field, Input, Modal, PageHeader, PageLoader, Select, StatusBadge, Tabs, Textarea, UserCell, useConfirm } from '../components/ui';
+import { LEAVE_TYPES } from '../lib/constants';
+import { ago, dateKey, fmtDate, keyToDate } from '../lib/format';
+
+const days = (l) => differenceInCalendarDays(keyToDate(l.to), keyToDate(l.from)) + 1;
+
+export default function Leaves() {
+  const { user, isStaff, isAdmin } = useAuth();
+  const [tab, setTab] = useState(isStaff ? 'pending' : 'all');
+  const [requesting, setRequesting] = useState(false);
+  const [reviewing, setReviewing] = useState(null);
+  const confirm = useConfirm();
+  const { data, loading, error, reload } = useApi('/leaves', { topics: ['leaves'], initial: [] });
+
+  const shown = tab === 'all' ? data : tab === 'mine' ? data.filter((l) => l.user?._id === user._id) : data.filter((l) => l.status === tab);
+  const tabs = [
+    ...(isStaff ? [{ value: 'pending', label: 'Pending approval', count: data.filter((l) => l.status === 'pending').length }] : []),
+    { value: 'all', label: isStaff ? 'All requests' : 'My requests', count: data.length },
+    ...(isStaff && !isAdmin ? [{ value: 'mine', label: 'My requests' }] : []),
+    { value: 'approved', label: 'Approved' },
+    { value: 'rejected', label: 'Rejected' },
+  ];
+
+  const cancel = async (l) => {
+    if (!(await confirm({ title: 'Cancel leave request?', message: `${fmtDate(l.from)} → ${fmtDate(l.to)}`, confirmText: 'Cancel request' }))) return;
+    try {
+      await api.delete(`/leaves/${l._id}`);
+      toast.success('Leave cancelled');
+    } catch (e) {
+      toast.error(errMsg(e));
+    }
+  };
+
+  return (
+    <div>
+      <PageHeader title="Leaves" subtitle={isStaff ? 'Review and approve leave requests' : 'Request time off and track approvals'} actions={!isAdmin && <Button icon={Plus} onClick={() => setRequesting(true)}>Request leave</Button>} />
+      <div className="mb-5"><Tabs tabs={tabs} value={tab} onChange={setTab} /></div>
+      <Card>
+        {loading && !data.length ? <PageLoader /> : error ? <ErrorState message={error} onRetry={reload} /> : shown.length === 0 ? <EmptyState icon={Plane} title="No leave requests here" /> : (
+          <div className="overflow-x-auto scrollbar-thin">
+            <table className="table">
+              <thead><tr><th>Employee</th><th>Type</th><th>Dates</th><th className="text-right">Days</th><th>Reason</th><th>Status</th><th /></tr></thead>
+              <tbody>
+                {shown.map((l) => (
+                  <tr key={l._id}>
+                    <td><UserCell user={l.user} sub={`requested ${ago(l.createdAt)}`} /></td>
+                    <td className="capitalize">{l.type.replace(/-/g, ' ')}</td>
+                    <td className="whitespace-nowrap">{fmtDate(l.from, 'dd MMM')} → {fmtDate(l.to, 'dd MMM yyyy')}</td>
+                    <td className="text-right tabular">{days(l)}</td>
+                    <td className="max-w-[280px]"><p className="line-clamp-2 text-[12.5px] text-gray-700">{l.reason}</p>{l.reviewNote && <p className="mt-0.5 text-[11.5px] text-muted">Note: {l.reviewNote}</p>}</td>
+                    <td><StatusBadge status={l.status} />{l.reviewedBy && <div className="mt-0.5 text-[11px] text-muted">by {l.reviewedBy.name}</div>}</td>
+                    <td className="text-right whitespace-nowrap">
+                      {isStaff && l.status === 'pending' && l.user?._id !== user._id && (
+                        <div className="flex justify-end gap-1.5">
+                          <Button size="sm" variant="secondary" icon={X} onClick={() => setReviewing({ leave: l, status: 'rejected' })}>Reject</Button>
+                          <Button size="sm" variant="success" icon={Check} onClick={() => setReviewing({ leave: l, status: 'approved' })}>Approve</Button>
+                        </div>
+                      )}
+                      {l.user?._id === user._id && l.status === 'pending' && <Button size="sm" variant="ghost" onClick={() => cancel(l)}>Cancel</Button>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+      <RequestModal open={requesting} onClose={() => setRequesting(false)} />
+      <ReviewModal review={reviewing} onClose={() => setReviewing(null)} />
+    </div>
+  );
+}
+
+function RequestModal({ open, onClose }) {
+  const [form, setForm] = useState({ type: 'casual', from: dateKey(), to: dateKey(), reason: '' });
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value, ...(k === 'from' && e.target.value > f.to ? { to: e.target.value } : {}) }));
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api.post('/leaves', form);
+      toast.success('Leave requested – your manager has been notified');
+      setForm({ type: 'casual', from: dateKey(), to: dateKey(), reason: '' });
+      onClose();
+    } catch (err) {
+      toast.error(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal open={open} onClose={onClose} title="Request leave" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="leave-form" loading={busy}>Send request</Button></>}>
+      <form id="leave-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+        <Field label="Leave type" className="sm:col-span-2"><Select value={form.type} onChange={set('type')} options={LEAVE_TYPES.map((t) => ({ value: t, label: t.replace(/-/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) }))} /></Field>
+        <Field label="From" required><Input type="date" value={form.from} onChange={set('from')} required /></Field>
+        <Field label="To" required><Input type="date" value={form.to} min={form.from} onChange={set('to')} required /></Field>
+        <Field label="Reason" required className="sm:col-span-2"><Textarea rows={3} value={form.reason} onChange={set('reason')} required /></Field>
+      </form>
+    </Modal>
+  );
+}
+
+function ReviewModal({ review, onClose }) {
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    setBusy(true);
+    try {
+      await api.put(`/leaves/${review.leave._id}/review`, { status: review.status, reviewNote: note });
+      toast.success(`Leave ${review.status}`);
+      setNote('');
+      onClose();
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal open={!!review} onClose={onClose} size="sm" title={review?.status === 'approved' ? 'Approve leave' : 'Reject leave'} subtitle={review && `${review.leave.user?.name} · ${fmtDate(review.leave.from)} → ${fmtDate(review.leave.to)}`}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant={review?.status === 'approved' ? 'success' : 'danger'} onClick={submit} loading={busy}>{review?.status === 'approved' ? 'Approve' : 'Reject'}</Button></>}>
+      <Field label="Note to employee (optional)"><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+    </Modal>
+  );
+}

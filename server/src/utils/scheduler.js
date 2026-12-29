@@ -1,0 +1,71 @@
+import { Task, User, Attendance, Leave, DailyReport } from '../models/index.js';
+import { notify } from './activity.js';
+import { emitChange } from './realtime.js';
+import { holidayKeys } from './attendance.js';
+import { dateKey, dayOfWeek, minutesOfDay, toMinutes } from './time.js';
+
+async function taskReminders() {
+  const now = new Date();
+  const soon = new Date(now.getTime() + 24 * 3600 * 1000);
+
+  const dueSoon = await Task.find({ status: { $ne: 'Completed' }, deadline: { $gt: now, $lte: soon }, 'reminders.dueSoon': { $ne: true } });
+  for (const t of dueSoon) {
+    await notify(t.assignee, { type: 'task-due', title: 'Deadline approaching', message: `"${t.title}" is due ${t.deadline.toLocaleString()}`, link: `/tasks?open=${t._id}` });
+    t.reminders = { ...t.reminders, dueSoon: true };
+    await t.save();
+  }
+
+  const overdue = await Task.find({ status: { $ne: 'Completed' }, deadline: { $lte: now }, 'reminders.overdue': { $ne: true } });
+  for (const t of overdue) {
+    await notify([t.assignee, t.assignedBy], { type: 'task-overdue', title: 'Task overdue', message: `"${t.title}" passed its deadline (${t.deadline.toLocaleString()})`, link: `/tasks?open=${t._id}` });
+    if (['Not Started', 'Assigned', 'In Progress'].includes(t.status)) t.status = 'Delayed';
+    t.reminders = { ...t.reminders, overdue: true };
+    await t.save();
+  }
+  if (dueSoon.length || overdue.length) emitChange('tasks', 'dashboard');
+}
+
+async function attendanceReminders() {
+  const date = dateKey();
+  const now = minutesOfDay(new Date());
+  if ((await holidayKeys(date, date)).has(date)) return;
+  const users = await User.find({ status: 'active', role: { $ne: 'admin' } }).lean();
+  const [records, leaves, reports] = await Promise.all([
+    Attendance.find({ date }).lean(),
+    Leave.find({ status: 'approved', from: { $lte: date }, to: { $gte: date } }).lean(),
+    DailyReport.find({ date }).select('user').lean(),
+  ]);
+  const rec = new Map(records.map((r) => [String(r.user), r]));
+  const onLeave = new Set(leaves.map((l) => String(l.user)));
+  const reported = new Set(reports.map((r) => String(r.user)));
+
+  for (const u of users) {
+    const id = String(u._id);
+    if (onLeave.has(id) || (u.weeklyOff || []).includes(dayOfWeek(date))) continue;
+    const r = rec.get(id);
+    const start = toMinutes(u.schedule?.start);
+    const end = toMinutes(u.schedule?.end);
+    if (!r?.checkIn && now >= start + 15 && now < end) {
+      await notify(u._id, { type: 'attendance', title: 'Attendance reminder', message: `Your shift started at ${u.schedule.start}. Don't forget to check in.`, link: '/attendance', key: `checkin-${date}` });
+    }
+    if (r?.checkIn && !reported.has(id) && now >= end - 30) {
+      await notify(u._id, { type: 'report', title: 'Daily report reminder', message: 'Please submit your daily work report before you leave.', link: '/daily-reports', key: `report-${date}` });
+    }
+    if (r?.checkIn && !r.checkOut && now >= end + 60) {
+      await notify(u._id, { type: 'attendance', title: 'Check-out reminder', message: `Your shift ended at ${u.schedule.end}. Remember to check out.`, link: '/attendance', key: `checkout-${date}` });
+    }
+  }
+}
+
+export function startScheduler() {
+  const run = async () => {
+    try {
+      await taskReminders();
+      await attendanceReminders();
+    } catch (e) {
+      console.error('[scheduler]', e.message);
+    }
+  };
+  setTimeout(run, 10_000);
+  setInterval(run, 5 * 60 * 1000);
+}

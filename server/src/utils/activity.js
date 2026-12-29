@@ -1,0 +1,35 @@
+import { ActivityLog, Notification, User } from '../models/index.js';
+import { emitChange, emitToUser } from './realtime.js';
+
+/** Record an important modification in the activity log (fire-and-forget). */
+export function logActivity(req, action, entity, entityId, description, meta) {
+  return ActivityLog.create({
+    user: req.user?._id,
+    department: req.user?.department?._id || req.user?.department,
+    action,
+    entity,
+    entityId,
+    description,
+    meta,
+    ip: req.ip,
+  })
+    .then(() => emitChange('activity'))
+    .catch((e) => console.error('[activity]', e.message));
+}
+
+/**
+ * Create notifications for one or more users. When `key` is given, a user who
+ * already has a notification with that key is skipped (used for reminders).
+ */
+export async function notify(userIds, { type = 'info', title, message, link, key }) {
+  const ids = [...new Set([].concat(userIds).filter(Boolean).map(String))];
+  for (const id of ids) {
+    if (key && (await Notification.exists({ user: id, key }))) continue;
+    const n = await Notification.create({ user: id, type, title, message, link, key });
+    emitToUser(id, 'notification', n);
+  }
+}
+
+export async function adminIds() {
+  return (await User.find({ role: 'admin', status: 'active' }).select('_id').lean()).map((u) => u._id);
+}

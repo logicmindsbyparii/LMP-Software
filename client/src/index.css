@@ -1,0 +1,59 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --color-navy-50: #f2f5fb;
+  --color-navy-100: #e3e9f6;
+  --color-navy-200: #c6d2ec;
+  --color-navy-300: #9cb0dc;
+  --color-navy-400: #6c86c5;
+  --color-navy-500: #4766ad;
+  --color-navy-600: #344f92;
+  --color-navy-700: #2a3f77;
+  --color-navy-800: #1f2f5c;
+  --color-navy-900: #16244f;
+  --color-navy-950: #0d1631;
+
+  --color-canvas: #f6f7fb;
+  --color-line: #e7e9f0;
+  --color-ink: #191c24;
+  --color-muted: #646b7d;
+
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.04);
+  --shadow-pop: 0 12px 32px -8px rgba(16, 24, 40, 0.18), 0 4px 8px -4px rgba(16, 24, 40, 0.08);
+
+  --animate-fade-in: fade-in 0.18s ease-out;
+  --animate-slide-up: slide-up 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-slide-in: slide-in 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+
+  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes slide-up { from { opacity: 0; transform: translateY(8px) scale(0.99); } to { opacity: 1; transform: none; } }
+  @keyframes slide-in { from { transform: translateX(100%); } to { transform: none; } }
+}
+
+@layer base {
+  html { -webkit-font-smoothing: antialiased; }
+  body { @apply bg-canvas text-ink text-[14px]; }
+  ::selection { @apply bg-navy-100; }
+  *:focus-visible { @apply outline-2 outline-offset-2 outline-navy-500; }
+  input, select, textarea, button { font: inherit; }
+}
+
+@layer components {
+  .card { @apply bg-white border border-line rounded-xl shadow-card; }
+  .input {
+    @apply w-full h-9 rounded-lg border border-line bg-white px-3 text-[13.5px] text-ink placeholder:text-gray-400
+      transition-colors hover:border-gray-300 focus:border-navy-500 focus:ring-3 focus:ring-navy-100 focus:outline-none
+      disabled:bg-gray-50 disabled:text-gray-500;
+  }
+  textarea.input { @apply h-auto py-2 leading-relaxed; }
+  .label { @apply block text-[12.5px] font-medium text-gray-700 mb-1.5; }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .scrollbar-thin { scrollbar-width: thin; scrollbar-color: #d7dbe5 transparent; }
+  .table { @apply w-full text-left text-[13px]; }
+  .table th { @apply px-4 py-2.5 text-[11.5px] font-semibold uppercase tracking-wide text-muted bg-gray-50/70 border-b border-line whitespace-nowrap; }
+  .table td { @apply px-4 py-3 border-b border-line/70 align-middle; }
+  .table tbody tr { @apply transition-colors hover:bg-navy-50/40; }
+  .table tbody tr:last-child td { @apply border-b-0; }
+}

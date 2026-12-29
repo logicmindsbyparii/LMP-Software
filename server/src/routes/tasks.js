@@ -1,0 +1,158 @@
+import { Router } from 'express';
+import { Task, User, Project, TASK_STATUSES } from '../models/index.js';
+import { ApiError } from '../middleware/error.js';
+import { allow } from '../middleware/auth.js';
+import { logActivity, notify } from '../utils/activity.js';
+import { emitChange } from '../utils/realtime.js';
+import { deptId, isAdmin, isManager } from '../utils/access.js';
+
+const router = Router();
+const EMPLOYEE_STATUSES = ['Not Started', 'In Progress', 'Under Review', 'On Hold'];
+const FIELDS = ['title', 'description', 'assignee', 'department', 'project', 'type', 'priority', 'status', 'startDate', 'deadline', 'estimatedHours', 'actualHours', 'attachments'];
+
+const populate = (q) =>
+  q
+    .populate('assignee', 'name avatar employeeId designation department')
+    .populate('assignedBy', 'name avatar')
+    .populate('department', 'name code color')
+    .populate('project', 'name client status')
+    .populate('comments.user', 'name avatar');
+
+/** Base filter for what the viewer may see. */
+export async function taskScope(user) {
+  if (isAdmin(user)) return {};
+  if (isManager(user) && deptId(user)) {
+    const team = await User.find({ department: deptId(user) }).distinct('_id');
+    return { $or: [{ department: deptId(user) }, { assignee: { $in: team } }, { assignedBy: user._id }] };
+  }
+  return { assignee: user._id };
+}
+
+async function loadVisible(req, id) {
+  const task = await Task.findOne({ _id: id, ...(await taskScope(req.user)) });
+  if (!task) throw new ApiError(404, 'Task not found');
+  return task;
+}
+
+async function assertAssignable(req, assigneeId) {
+  const assignee = await User.findById(assigneeId);
+  if (!assignee || assignee.status === 'terminated') throw new ApiError(400, 'Choose a valid employee to assign the task to');
+  if (isManager(req.user) && deptId(assignee) !== deptId(req.user)) throw new ApiError(403, 'Team leaders can only assign tasks to their own department');
+  return assignee;
+}
+
+router.get('/', async (req, res) => {
+  const { status, assignee, project, department, priority, type, q, overdue, from, to } = req.query;
+  const and = [await taskScope(req.user)];
+  if (status) and.push({ status: { $in: String(status).split(',') } });
+  if (assignee) and.push({ assignee });
+  if (project) and.push({ project });
+  if (department) and.push({ department });
+  if (priority) and.push({ priority });
+  if (type) and.push({ type });
+  if (overdue === 'true') and.push({ deadline: { $lt: new Date() }, status: { $ne: 'Completed' } });
+  if (from || to) and.push({ deadline: { ...(from && { $gte: new Date(from) }), ...(to && { $lte: new Date(`${to}T23:59:59`) }) } });
+  if (q) {
+    const rx = new RegExp(String(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    and.push({ $or: [{ title: rx }, { description: rx }] });
+  }
+  const tasks = await populate(Task.find({ $and: and }).sort({ updatedAt: -1 }).limit(1000));
+  res.json(tasks);
+});
+
+router.get('/:id', async (req, res) => {
+  const task = await loadVisible(req, req.params.id);
+  res.json(await populate(Task.findById(task._id)));
+});
+
+router.post('/', allow('admin', 'manager'), async (req, res) => {
+  const data = Object.fromEntries(FIELDS.filter((k) => req.body[k] !== undefined && req.body[k] !== '').map((k) => [k, req.body[k]]));
+  if (!data.assignee) throw new ApiError(400, 'Every task must have an assigned employee');
+  const assignee = await assertAssignable(req, data.assignee);
+  if (data.project && !(await Project.exists({ _id: data.project }))) throw new ApiError(400, 'Project not found');
+  const task = await Task.create({
+    ...data,
+    status: data.status || 'Assigned',
+    department: data.department || assignee.department,
+    assignedBy: req.user._id,
+    assignedDate: new Date(),
+  });
+  logActivity(req, 'create', 'task', task._id, `Assigned "${task.title}" to ${assignee.name}`);
+  if (String(assignee._id) !== String(req.user._id)) {
+    notify(assignee._id, { type: 'task-assigned', title: 'New task assigned', message: `${req.user.name} assigned you "${task.title}"${task.deadline ? ` · due ${task.deadline.toDateString()}` : ''}`, link: `/tasks?open=${task._id}` });
+  }
+  emitChange('tasks', 'projects', 'dashboard');
+  res.status(201).json(await populate(Task.findById(task._id)));
+});
+
+router.put('/:id', async (req, res) => {
+  const task = await loadVisible(req, req.params.id);
+  const before = { status: task.status, assignee: String(task.assignee), deadline: task.deadline, priority: task.priority };
+  const manager = isAdmin(req.user) || isManager(req.user);
+
+  if (manager) {
+    for (const k of FIELDS) if (req.body[k] !== undefined) task[k] = req.body[k] === '' ? undefined : req.body[k];
+    if (req.body.assignee && String(req.body.assignee) !== before.assignee) await assertAssignable(req, req.body.assignee);
+    if (!task.assignee) throw new ApiError(400, 'Every task must have an assigned employee');
+  } else {
+    // Employees may only move their own task through the work states and log hours.
+    if (req.body.status !== undefined && req.body.status !== task.status) {
+      if (task.status === 'Completed') throw new ApiError(403, 'This task is completed. Ask your team leader to reopen it.');
+      if (!EMPLOYEE_STATUSES.includes(req.body.status) && req.body.status !== task.status) {
+        throw new ApiError(403, 'Submit the task for review – your team leader will mark it Completed');
+      }
+      task.status = req.body.status;
+    }
+    if (req.body.actualHours !== undefined) task.actualHours = req.body.actualHours;
+    if (Array.isArray(req.body.attachments)) task.attachments = req.body.attachments;
+  }
+  if (!TASK_STATUSES.includes(task.status)) throw new ApiError(400, 'Invalid status');
+  if (task.status === 'Completed' && before.status !== 'Completed') task.completedAt = new Date();
+  if (task.status !== 'Completed') task.completedAt = undefined;
+  if (task.isModified('deadline')) task.reminders = {};
+  await task.save();
+
+  const changes = [];
+  if (before.status !== task.status) changes.push(`status ${before.status} → ${task.status}`);
+  if (before.assignee !== String(task.assignee)) changes.push('reassigned');
+  if (String(before.deadline) !== String(task.deadline)) changes.push('deadline changed');
+  logActivity(req, 'update', 'task', task._id, `Updated "${task.title}"${changes.length ? `: ${changes.join(', ')}` : ''}`, { before });
+
+  const link = `/tasks?open=${task._id}`;
+  if (before.assignee !== String(task.assignee)) {
+    notify(task.assignee, { type: 'task-assigned', title: 'Task assigned to you', message: `"${task.title}" was assigned to you by ${req.user.name}`, link });
+  }
+  if (before.status !== task.status) {
+    if (task.status === 'Completed') {
+      notify([task.assignee, task.assignedBy].filter((id) => String(id) !== String(req.user._id)), { type: 'task-completed', title: 'Task completed', message: `"${task.title}" was marked completed by ${req.user.name}`, link });
+    } else if (String(req.user._id) === String(task.assignee) && task.assignedBy) {
+      notify(task.assignedBy, { type: task.status === 'Under Review' ? 'task-review' : 'task-update', title: task.status === 'Under Review' ? 'Task submitted for review' : 'Task status updated', message: `${req.user.name}: "${task.title}" → ${task.status}`, link });
+    } else if (String(req.user._id) !== String(task.assignee)) {
+      notify(task.assignee, { type: 'task-update', title: 'Task status updated', message: `"${task.title}" → ${task.status} (by ${req.user.name})`, link });
+    }
+  }
+  emitChange('tasks', 'projects', 'dashboard');
+  res.json(await populate(Task.findById(task._id)));
+});
+
+router.post('/:id/comments', async (req, res) => {
+  const task = await loadVisible(req, req.params.id);
+  const text = String(req.body.text || '').trim();
+  if (!text) throw new ApiError(400, 'Comment cannot be empty');
+  task.comments.push({ user: req.user._id, text });
+  await task.save();
+  const others = [task.assignee, task.assignedBy].filter((id) => id && String(id) !== String(req.user._id));
+  notify(others, { type: 'task-comment', title: 'New comment on task', message: `${req.user.name} on "${task.title}": ${text.slice(0, 120)}`, link: `/tasks?open=${task._id}` });
+  emitChange('tasks');
+  res.status(201).json(await populate(Task.findById(task._id)));
+});
+
+router.delete('/:id', allow('admin', 'manager'), async (req, res) => {
+  const task = await loadVisible(req, req.params.id);
+  await task.deleteOne();
+  logActivity(req, 'delete', 'task', task._id, `Deleted task "${task.title}"`);
+  emitChange('tasks', 'projects', 'dashboard');
+  res.json({ message: 'Task deleted' });
+});
+
+export default router;

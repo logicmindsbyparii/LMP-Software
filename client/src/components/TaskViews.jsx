@@ -1,0 +1,303 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { CalendarClock, FolderKanban, MessageSquare, Pencil, Send, Trash2 } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { api, errMsg } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { useDirectory, useProjectList, userOptions } from '../hooks/useLookups';
+import { EMPLOYEE_TASK_STATUSES, TASK_PRIORITIES, TASK_STATUSES, TASK_TYPES } from '../lib/constants';
+import { ago, dueInfo, fmtDate, fmtDateTime, toInputDate } from '../lib/format';
+import FileUpload, { AttachmentList } from './FileUpload';
+import { Avatar, Badge, Button, Drawer, Field, Input, KeyValue, Modal, Select, Spinner, StatusBadge, Textarea, cx, useConfirm } from './ui';
+
+const EMPTY = { title: '', description: '', assignee: '', project: '', type: 'Feature', priority: 'Medium', status: 'Assigned', startDate: '', deadline: '', estimatedHours: '', attachments: [] };
+
+/** Create / edit task (admin & team leaders). */
+export function TaskFormModal({ open, onClose, task, defaults, onSaved }) {
+  const { isManager, user } = useAuth();
+  const { data: users } = useDirectory();
+  const { data: projects } = useProjectList(open);
+  const [form, setForm] = useState(EMPTY);
+  const [busy, setBusy] = useState(false);
+  const defaultsRef = useRef(defaults);
+  defaultsRef.current = defaults;
+
+  useEffect(() => {
+    if (!open) return;
+    setForm(
+      task
+        ? {
+            ...EMPTY,
+            ...task,
+            assignee: task.assignee?._id || task.assignee || '',
+            project: task.project?._id || task.project || '',
+            startDate: toInputDate(task.startDate),
+            deadline: toInputDate(task.deadline),
+            estimatedHours: task.estimatedHours ?? '',
+          }
+        : { ...EMPTY, ...defaultsRef.current }
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, task?._id]);
+
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e?.target ? e.target.value : e }));
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!form.assignee) return toast.error('Every task must have an assigned employee');
+    setBusy(true);
+    const payload = {
+      title: form.title, description: form.description, assignee: form.assignee, project: form.project || '', type: form.type, priority: form.priority, status: form.status,
+      startDate: form.startDate || '', deadline: form.deadline ? `${form.deadline}T18:00:00` : '', estimatedHours: form.estimatedHours === '' ? 0 : Number(form.estimatedHours), attachments: form.attachments,
+    };
+    try {
+      const r = task ? await api.put(`/tasks/${task._id}`, payload) : await api.post('/tasks', payload);
+      toast.success(task ? 'Task updated' : 'Task assigned');
+      onSaved?.(r.data);
+      onClose();
+    } catch (err) {
+      toast.error(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const assignable = userOptions(users, { department: isManager ? user.department?._id : undefined });
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={task ? 'Edit task' : 'Assign a new task'}
+      subtitle={task ? undefined : 'The employee is notified instantly.'}
+      size="lg"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button type="submit" form="task-form" loading={busy}>{task ? 'Save changes' : 'Assign task'}</Button>
+        </>
+      }
+    >
+      <form id="task-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+        <Field label="Task title" required className="sm:col-span-2">
+          <Input value={form.title} onChange={set('title')} required maxLength={200} placeholder="e.g. Build checkout page" autoFocus />
+        </Field>
+        <Field label="Description" className="sm:col-span-2">
+          <Textarea rows={4} value={form.description} onChange={set('description')} placeholder="What needs to be done, acceptance criteria, links…" />
+        </Field>
+        <Field label="Assigned employee" required>
+          <Select value={form.assignee} onChange={set('assignee')} options={assignable} placeholder="Select employee" required />
+        </Field>
+        <Field label="Project">
+          <Select value={form.project} onChange={set('project')} options={(projects || []).map((p) => ({ value: p._id, label: p.name }))} placeholder="No project" />
+        </Field>
+        <Field label="Type">
+          <Select value={form.type} onChange={set('type')} options={TASK_TYPES} />
+        </Field>
+        <Field label="Priority">
+          <Select value={form.priority} onChange={set('priority')} options={TASK_PRIORITIES} />
+        </Field>
+        <Field label="Start date">
+          <Input type="date" value={form.startDate} onChange={set('startDate')} />
+        </Field>
+        <Field label="Deadline">
+          <Input type="date" value={form.deadline} onChange={set('deadline')} min={form.startDate || undefined} />
+        </Field>
+        <Field label="Estimated hours">
+          <Input type="number" min="0" step="0.5" value={form.estimatedHours} onChange={set('estimatedHours')} placeholder="0" />
+        </Field>
+        <Field label="Status">
+          <Select value={form.status} onChange={set('status')} options={TASK_STATUSES} />
+        </Field>
+        <Field label="Attachments" className="sm:col-span-2">
+          <FileUpload value={form.attachments} onChange={set('attachments')} />
+        </Field>
+      </form>
+    </Modal>
+  );
+}
+
+/** Task detail drawer – status updates, hours, files and comments. */
+export function TaskDrawer({ taskId, onClose, onChanged }) {
+  const { user, isStaff } = useAuth();
+  const [task, setTask] = useState(null);
+  const [comment, setComment] = useState('');
+  const [hours, setHours] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const confirm = useConfirm();
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  useEffect(() => {
+    if (!taskId) return setTask(null);
+    setTask(null);
+    api.get(`/tasks/${taskId}`).then((r) => {
+      setTask(r.data);
+      setHours(r.data.actualHours ?? '');
+    }).catch((e) => {
+      toast.error(errMsg(e));
+      closeRef.current?.();
+    });
+  }, [taskId]);
+
+  const update = async (patch, msg) => {
+    setBusy(true);
+    try {
+      const r = await api.put(`/tasks/${task._id}`, patch);
+      setTask(r.data);
+      onChanged?.(r.data);
+      if (msg) toast.success(msg);
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sendComment = async (e) => {
+    e.preventDefault();
+    if (!comment.trim()) return;
+    try {
+      const r = await api.post(`/tasks/${task._id}/comments`, { text: comment });
+      setTask(r.data);
+      setComment('');
+    } catch (err) {
+      toast.error(errMsg(err));
+    }
+  };
+
+  const remove = async () => {
+    if (!(await confirm({ title: 'Delete task?', message: `"${task.title}" will be permanently deleted.`, confirmText: 'Delete' }))) return;
+    try {
+      await api.delete(`/tasks/${task._id}`);
+      toast.success('Task deleted');
+      onChanged?.(null);
+      onClose();
+    } catch (e) {
+      toast.error(errMsg(e));
+    }
+  };
+
+  const isAssignee = task && user && task.assignee?._id === user._id;
+  const statusOptions = isStaff ? TASK_STATUSES : [...new Set([task?.status, ...EMPLOYEE_TASK_STATUSES])].filter(Boolean);
+  const due = task ? dueInfo(task.deadline, task.status) : null;
+
+  return (
+    <>
+      <Drawer
+        open={!!taskId}
+        onClose={onClose}
+        title={task ? <span className="flex items-center gap-2"><StatusBadge status={task.status} /> <span className="truncate">Task details</span></span> : 'Task'}
+        footer={
+          task && isStaff ? (
+            <>
+              <Button variant="ghost" icon={Trash2} className="mr-auto text-red-600 hover:bg-red-50 hover:text-red-700" onClick={remove}>Delete</Button>
+              <Button variant="secondary" icon={Pencil} onClick={() => setEditing(true)}>Edit</Button>
+              {task.status === 'Under Review' && (
+                <>
+                  <Button variant="secondary" onClick={() => update({ status: 'In Progress' }, 'Sent back to In Progress')}>Request changes</Button>
+                  <Button variant="success" onClick={() => update({ status: 'Completed' }, 'Marked completed')}>Approve & complete</Button>
+                </>
+              )}
+            </>
+          ) : null
+        }
+      >
+        {!task ? (
+          <div className="flex justify-center py-16"><Spinner /></div>
+        ) : (
+          <div className="space-y-6 p-6">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone="slate">{task.type}</Badge>
+                <StatusBadge status={task.priority} />
+                <span className={cx('text-[12px] font-medium', due.tone === 'danger' ? 'text-red-600' : due.tone === 'warn' ? 'text-amber-700' : 'text-muted')}>{due.label}</span>
+              </div>
+              <h2 className="mt-2 text-[19px] font-semibold tracking-tight">{task.title}</h2>
+              {task.description && <p className="mt-2 whitespace-pre-wrap text-[13.5px] leading-relaxed text-gray-700">{task.description}</p>}
+            </div>
+
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl border border-line bg-gray-50/50 p-4 sm:grid-cols-3">
+              <KeyValue label="Assigned to"><span className="flex items-center gap-2"><Avatar user={task.assignee} size={22} />{task.assignee?.name}</span></KeyValue>
+              <KeyValue label="Assigned by">{task.assignedBy?.name}</KeyValue>
+              <KeyValue label="Project">{task.project ? <Link className="text-navy-700 hover:underline" to={`/projects/${task.project._id}`}>{task.project.name}</Link> : null}</KeyValue>
+              <KeyValue label="Department">{task.department?.name}</KeyValue>
+              <KeyValue label="Assigned">{fmtDate(task.assignedDate)}</KeyValue>
+              <KeyValue label="Start">{task.startDate ? fmtDate(task.startDate) : null}</KeyValue>
+              <KeyValue label="Deadline">{task.deadline ? fmtDate(task.deadline) : null}</KeyValue>
+              <KeyValue label="Estimated">{task.estimatedHours ? `${task.estimatedHours} h` : null}</KeyValue>
+              <KeyValue label="Completed">{task.completedAt ? fmtDateTime(task.completedAt) : null}</KeyValue>
+            </dl>
+
+            {(isAssignee || isStaff) && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Status" hint={!isStaff ? 'Move to "Under Review" when you are done – your team leader marks it Completed.' : undefined}>
+                  <Select value={task.status} disabled={busy || (!isStaff && task.status === 'Completed')} onChange={(e) => update({ status: e.target.value }, 'Status updated')} options={statusOptions} />
+                </Field>
+                <Field label="Actual hours spent">
+                  <div className="flex gap-2">
+                    <Input type="number" min="0" step="0.5" value={hours} onChange={(e) => setHours(e.target.value)} />
+                    <Button variant="secondary" disabled={busy || Number(hours) === task.actualHours} onClick={() => update({ actualHours: Number(hours) || 0 }, 'Hours saved')}>Save</Button>
+                  </div>
+                </Field>
+              </div>
+            )}
+
+            <div>
+              <h4 className="mb-2 text-[13px] font-semibold">Attachments</h4>
+              {isAssignee || isStaff ? (
+                <FileUpload compact value={task.attachments || []} onChange={(files) => update({ attachments: files }, 'Attachments updated')} label="Attach files" />
+              ) : (
+                <AttachmentList files={task.attachments} />
+              )}
+              {!task.attachments?.length && !(isAssignee || isStaff) && <p className="text-[12.5px] text-muted">No files.</p>}
+            </div>
+
+            <div>
+              <h4 className="mb-3 flex items-center gap-2 text-[13px] font-semibold"><MessageSquare className="size-4 text-gray-400" /> Comments ({task.comments?.length || 0})</h4>
+              <div className="space-y-3">
+                {task.comments?.map((c) => (
+                  <div key={c._id} className="flex gap-2.5">
+                    <Avatar user={c.user} size={28} />
+                    <div className="min-w-0 flex-1 rounded-lg bg-gray-50 px-3 py-2">
+                      <div className="flex items-center gap-2 text-[12px]"><span className="font-semibold text-ink">{c.user?.name}</span><span className="text-gray-400">{ago(c.at)}</span></div>
+                      <p className="mt-0.5 text-[13px] whitespace-pre-wrap text-gray-700">{c.text}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <form onSubmit={sendComment} className="mt-3 flex gap-2">
+                <Input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Write a comment or update…" />
+                <Button type="submit" icon={Send} variant="secondary" disabled={!comment.trim()}>Send</Button>
+              </form>
+            </div>
+          </div>
+        )}
+      </Drawer>
+      {isStaff && <TaskFormModal open={editing} onClose={() => setEditing(false)} task={task} onSaved={(t) => { setTask(t); onChanged?.(t); }} />}
+    </>
+  );
+}
+
+/** Compact card used on boards & lists. */
+export function TaskCard({ task, onOpen, showAssignee = true }) {
+  const due = dueInfo(task.deadline, task.status);
+  return (
+    <button onClick={() => onOpen(task)} className="group w-full rounded-lg border border-line bg-white p-3 text-left shadow-card transition-all hover:-translate-y-px hover:border-navy-200 hover:shadow-pop">
+      <div className="flex items-center gap-1.5">
+        <StatusBadge status={task.priority} />
+        <span className="text-[11px] font-medium text-muted">{task.type}</span>
+      </div>
+      <p className="mt-1.5 line-clamp-2 text-[13.5px] font-medium text-ink group-hover:text-navy-800">{task.title}</p>
+      {task.project && <p className="mt-1 flex items-center gap-1 truncate text-[12px] text-muted"><FolderKanban className="size-3" /> {task.project.name}</p>}
+      <div className="mt-2.5 flex items-center justify-between gap-2">
+        <span className={cx('flex items-center gap-1 text-[11.5px] font-medium', due.tone === 'danger' ? 'text-red-600' : due.tone === 'warn' ? 'text-amber-700' : 'text-muted')}>
+          <CalendarClock className="size-3.5" /> {due.label}
+        </span>
+        {showAssignee && task.assignee && <Avatar user={task.assignee} size={22} />}
+      </div>
+    </button>
+  );
+}
+
