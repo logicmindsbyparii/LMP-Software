@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Router } from 'express';
 import { User, Task, ROLES } from '../models/index.js';
 import { ApiError } from '../middleware/error.js';
@@ -84,6 +85,22 @@ router.put('/:id', allow('admin'), async (req, res) => {
   logActivity(req, 'update', 'user', user._id, `Updated ${user.name}: ${changed.join(', ') || 'no changes'}`, { before });
   emitChange('users', 'attendance');
   res.json(user);
+});
+
+/** New simple password for every employee at once: Name@ and random digits. They are shown to the admin once and stored only as hashes. */
+router.post('/reset-all-passwords', allow('admin'), async (req, res) => {
+  const users = await User.find({ role: { $ne: 'admin' }, status: { $ne: 'terminated' } }).sort({ name: 1 });
+  const out = [];
+  for (const u of users) {
+    const first = u.name.split(/\s+/)[0].replace(/[^A-Za-z]/g, '') || 'User';
+    const digits = Math.max(5, 7 - first.length);
+    u.password = `${first}@${Array.from({ length: digits }, () => crypto.randomInt(2, 10)).join('')}`;
+    const { password } = u;
+    await u.save({ validateModifiedOnly: true });
+    out.push({ _id: u._id, name: u.name, email: u.email, employeeId: u.employeeId, password });
+  }
+  logActivity(req, 'update', 'user', null, `Set new passwords for ${out.length} employees`);
+  res.set('Cache-Control', 'no-store').json(out);
 });
 
 router.post('/:id/reset-password', allow('admin'), async (req, res) => {

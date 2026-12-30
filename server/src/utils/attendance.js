@@ -46,6 +46,7 @@ export function computeAttendance(rec, schedule) {
 export function liveState(rec, { onLeave, weeklyOff, holiday }) {
   if (rec?.checkIn && !rec.checkOut) return rec.breaks?.some((b) => !b.end) ? 'on-break' : 'working';
   if (rec?.checkOut) return 'checked-out';
+  if (dateKey() < env.attendanceStart) return 'not-started';
   if (holiday) return 'holiday';
   if (onLeave) return 'on-leave';
   if (weeklyOff) return 'weekly-off';
@@ -69,7 +70,8 @@ export async function buildAttendance(users, from, to) {
   const result = new Map();
 
   for (const u of users) {
-    const joined = u.joiningDate ? dateKey(new Date(u.joiningDate)) : '0000-00-00';
+    const joinedOn = u.joiningDate ? dateKey(new Date(u.joiningDate)) : '0000-00-00';
+    const joined = joinedOn > env.attendanceStart ? joinedOn : env.attendanceStart;
     const myLeaves = leaves.filter((l) => String(l.user) === String(u._id));
     const summary = { present: 0, late: 0, halfDay: 0, absent: 0, leave: 0, holiday: 0, weeklyOff: 0, workingDays: 0, workedMinutes: 0, overtimeMinutes: 0, lateMinutes: 0, earlyMinutes: 0, missingCheckout: 0 };
     const list = days.map((d) => {

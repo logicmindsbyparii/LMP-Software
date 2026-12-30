@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { KeyRound, LayoutGrid, List, Pencil, Plus, Trash2, UserPlus, Users } from 'lucide-react';
+import { Copy, KeyRound, LayoutGrid, List, Pencil, Plus, Trash2, UserPlus, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api, errMsg } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -24,6 +24,7 @@ export default function Employees() {
   const [view, setView] = useState('table');
   const [editing, setEditing] = useState(null);
   const [resetting, setResetting] = useState(null);
+  const [resetAll, setResetAll] = useState(false);
   const { data: depts } = useDepartments();
   const { data, loading, error, reload } = useApi('/users', { params: { department: department || undefined, status: status || undefined }, topics: ['users', 'tasks'] });
 
@@ -45,7 +46,7 @@ export default function Employees() {
 
   return (
     <div>
-      <PageHeader title="Employees" subtitle={`${data?.length ?? '—'} people, with their profiles, schedules, roles and access`} actions={isAdmin && <Button icon={UserPlus} onClick={() => setEditing({})}>Add employee</Button>} />
+      <PageHeader title="Employees" subtitle={`${data?.length ?? '—'} people, with their profiles, schedules, roles and access`} actions={isAdmin && <><Button variant="secondary" icon={KeyRound} onClick={() => setResetAll(true)}>New passwords for all</Button><Button icon={UserPlus} onClick={() => setEditing({})}>Add employee</Button></>} />
       <Card className="mb-5 flex flex-wrap items-center gap-2 p-3">
         <SearchInput value={q} onChange={setQ} placeholder="Search name, ID, email…" className="w-full sm:w-72" />
         {isAdmin && <Select value={department} onChange={(e) => setDepartment(e.target.value)} className="w-48" placeholder="All departments" options={depts.map((d) => ({ value: d._id, label: d.name }))} />}
@@ -111,6 +112,7 @@ export default function Employees() {
       )}
       {isAdmin && <EmployeeFormModal user={editing} onClose={() => setEditing(null)} />}
       {isAdmin && <ResetPasswordModal user={resetting} onClose={() => setResetting(null)} />}
+      {isAdmin && <ResetAllModal open={resetAll} onClose={() => setResetAll(false)} />}
     </div>
   );
 }
@@ -210,3 +212,53 @@ function ResetPasswordModal({ user, onClose }) {
   );
 }
 
+/** Gives every employee a new simple password and shows the list once. */
+function ResetAllModal({ open, onClose }) {
+  const [list, setList] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const close = () => {
+    if (busy) return;
+    setList(null);
+    onClose();
+  };
+  const run = async () => {
+    setBusy(true);
+    try {
+      setList((await api.post('/users/reset-all-passwords')).data);
+      toast.success('New passwords are set');
+    } catch (err) {
+      toast.error(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const copy = (text, label) => navigator.clipboard.writeText(text).then(() => toast.success(label)).catch(() => toast.error('Could not copy. Select the text instead.'));
+  const line = (u) => `${u.name}\nLogin: ${u.email}\nPassword: ${u.password}`;
+  return (
+    <Modal
+      open={open}
+      onClose={close}
+      title="New passwords for all employees"
+      subtitle={list ? 'Copy these now. They are not shown again.' : 'Admin accounts are not changed'}
+      footer={list ? <><Button variant="secondary" icon={Copy} onClick={() => copy(list.map(line).join('\n\n'), 'All copied')}>Copy all</Button><Button onClick={close}>Done</Button></> : <><Button variant="secondary" onClick={close}>Cancel</Button><Button loading={busy} onClick={run}>Set new passwords</Button></>}
+    >
+      {list ? (
+        <Table>
+          <thead><tr><th>Employee</th><th>Login</th><th>New password</th><th /></tr></thead>
+          <tbody>
+            {list.map((u) => (
+              <tr key={u._id}>
+                <td className="font-bold">{u.name}</td>
+                <td>{u.email}</td>
+                <td className="font-mono font-bold">{u.password}</td>
+                <td className="text-right"><IconButton icon={Copy} label={`Copy ${u.name}'s login`} onClick={() => copy(line(u), `${u.name}'s login copied`)} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      ) : (
+        <p className="text-[14.5px]">Every employee gets a new password with their name and random numbers. Their current passwords stop working. You will see the list once, so you can send each person theirs.</p>
+      )}
+    </Modal>
+  );
+}

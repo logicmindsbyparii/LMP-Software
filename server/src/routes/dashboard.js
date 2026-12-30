@@ -68,7 +68,7 @@ router.get('/overview', allow('admin', 'manager'), async (req, res) => {
   const byStatus = Object.fromEntries(taskCounts.map((t) => [t._id, t.count]));
   const totalTasks = taskCounts.reduce((s, t) => s + t.count, 0);
   const count = (states) => live.filter((r) => states.includes(r.state)).length;
-  const scheduledToday = live.filter((r) => !['on-leave', 'weekly-off', 'holiday'].includes(r.state)).length;
+  const scheduledToday = live.filter((r) => !['on-leave', 'weekly-off', 'holiday', 'not-started'].includes(r.state)).length;
 
   // Department-wise open workload.
   const depts = await Department.find(isManager(req.user) ? { _id: deptId(req.user) } : {}).lean();

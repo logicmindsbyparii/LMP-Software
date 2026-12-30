@@ -182,7 +182,7 @@ function LiveBoard() {
     working: rows.filter((r) => ['working', 'on-break'].includes(r.state)),
     out: rows.filter((r) => r.state === 'checked-out'),
     missing: rows.filter((r) => ['absent', 'not-checked-in'].includes(r.state)),
-    off: rows.filter((r) => ['on-leave', 'weekly-off', 'holiday'].includes(r.state)),
+    off: rows.filter((r) => ['on-leave', 'weekly-off', 'holiday', 'not-started'].includes(r.state)),
   };
 
   const scale = railScale(rows);

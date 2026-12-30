@@ -1,3 +1,4 @@
+import { env } from '../config/env.js';
 import { Task, User, Attendance, Leave, DailyReport } from '../models/index.js';
 import { notify } from './activity.js';
 import { emitChange } from './realtime.js';
@@ -27,6 +28,7 @@ async function taskReminders() {
 
 async function attendanceReminders() {
   const date = dateKey();
+  if (date < env.attendanceStart) return;
   const now = minutesOfDay(new Date());
   if ((await holidayKeys(date, date)).has(date)) return;
   const users = await User.find({ status: 'active', role: { $ne: 'admin' } }).lean();

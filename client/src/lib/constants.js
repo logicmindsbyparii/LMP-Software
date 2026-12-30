@@ -43,7 +43,7 @@ export const STATUS_TONE = {
   // attendance
   present: 'green', late: 'amber', 'half-day': 'orange', absent: 'red', leave: 'violet', holiday: 'sky', 'weekly-off': 'gray', pending: 'gray',
   // live states
-  working: 'green', 'on-break': 'amber', 'checked-out': 'slate', 'not-checked-in': 'gray', 'on-leave': 'violet',
+  working: 'green', 'on-break': 'amber', 'checked-out': 'slate', 'not-checked-in': 'gray', 'not-started': 'gray', 'on-leave': 'violet',
   // leave / review
   approved: 'green', rejected: 'red', cancelled: 'gray', submitted: 'blue', reviewed: 'green',
   // marketing
@@ -53,7 +53,7 @@ export const STATUS_TONE = {
 
 export const STATUS_LABEL = {
   present: 'Present', late: 'Late', 'half-day': 'Half day', absent: 'Absent', leave: 'Leave', holiday: 'Holiday', 'weekly-off': 'Weekly off', pending: 'Not checked in',
-  working: 'Working', 'on-break': 'On break', 'checked-out': 'Checked out', 'not-checked-in': 'Yet to check in', 'on-leave': 'On leave',
+  working: 'Working', 'on-break': 'On break', 'checked-out': 'Checked out', 'not-checked-in': 'Yet to check in', 'not-started': 'Not started yet', 'on-leave': 'On leave',
 };
 
 // Calendar dot / fill colours for attendance days (light fills, readable text).

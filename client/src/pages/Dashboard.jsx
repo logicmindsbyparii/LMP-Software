@@ -27,7 +27,7 @@ export default function Dashboard() {
 }
 
 const mins = (t) => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : 0);
-const STATE_TEXT = { absent: 'Absent', 'not-checked-in': 'Not in yet', 'on-leave': 'On leave', 'weekly-off': 'Weekly off', holiday: 'Holiday' };
+const STATE_TEXT = { absent: 'Absent', 'not-checked-in': 'Not in yet', 'not-started': 'Not started yet', 'on-leave': 'On leave', 'weekly-off': 'Weekly off', holiday: 'Holiday' };
 const DIAL_TONE = { working: 'brand', 'on-break': 'amber', 'checked-out': 'green' };
 
 /** Greeting plus today's people, team by team. Each ring fills with the hours worked. */

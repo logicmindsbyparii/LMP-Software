@@ -21,6 +21,8 @@ export const env = {
   jwtExpires: process.env.JWT_EXPIRES || '7d',
   clientUrls: (process.env.CLIENT_URL || 'http://localhost:5173').split(',').map((s) => s.trim()),
   lateGraceMinutes: Number(process.env.LATE_GRACE_MINUTES ?? 10),
+  // First day attendance counts (YYYY-MM-DD). Earlier days are never marked absent.
+  attendanceStart: process.env.ATTENDANCE_START || '2026-12-31',
   isProd: process.env.NODE_ENV === 'production',
 };
 

@@ -23,6 +23,7 @@ router.get('/today', respondToday);
 
 router.post('/check-in', async (req, res) => {
   const date = dateKey();
+  if (date < env.attendanceStart) throw new ApiError(400, `Attendance starts on ${env.attendanceStart.split('-').reverse().join('-')}`);
   let rec = await Attendance.findOne({ user: req.user._id, date });
   if (rec?.checkIn) throw new ApiError(400, 'You have already checked in today');
   if (!rec) rec = new Attendance({ user: req.user._id, date, department: req.user.department?._id });
