@@ -7,7 +7,13 @@ import { Avatar, Button, Card, CardHeader, Field, Input, KeyValue, PageHeader } 
 import FileUpload from '../components/FileUpload';
 import { DAYS, fmtDate, fmtHHMM } from '../lib/format';
 
+/** Starts again when the saved profile changes, so the form never keeps old details. */
 export default function Settings() {
+  const { user } = useAuth();
+  return <SettingsForm key={user.updatedAt} />;
+}
+
+function SettingsForm() {
   const { user, setUser } = useAuth();
   const [phone, setPhone] = useState(user.phone || '');
   const [avatar, setAvatar] = useState(user.avatar || '');

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, Lock, User } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -22,6 +22,16 @@ export default function Login() {
   const location = useLocation();
   const stage = useRef(null);
 
+  const [scene, setScene] = useState(false);
+
+  useEffect(() => {
+    // Wake the server and fetch the first screen while the person types.
+    fetch('/api/auth/me').catch(() => {});
+    import('./Dashboard').catch(() => {});
+    const t = setTimeout(() => setScene(true), 1500); // the still picture shows until then
+    return () => clearTimeout(t);
+  }, []);
+
   if (user) return <Navigate to="/" replace />;
 
   const submit = async (e) => {
@@ -43,7 +53,7 @@ export default function Login() {
     <main className="app-canvas grid min-h-screen gap-5 p-4 lg:grid-cols-[1.15fr_1fr] lg:gap-8 lg:p-7">
       <section ref={stage} className="deck relative flex flex-col justify-between gap-10 overflow-hidden rounded-xl p-6 sm:p-10 lg:p-12">
         <div className="absolute inset-0 -z-10 bg-cover bg-center" style={{ backgroundImage: `url(${still})` }}>
-          {canRender3D() && (
+          {scene && canRender3D() && (
             <Suspense fallback={null}>
               <div className="size-full animate-fade-in"><BlockField eventSource={stage} /></div>
             </Suspense>

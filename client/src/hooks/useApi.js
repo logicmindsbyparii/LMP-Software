@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, errMsg } from '../api/client';
+import { cached, cacheKey, errMsg, getShared, setCached } from '../api/client';
 import { useLiveTopics } from '../context/RealtimeContext';
 
 /**
@@ -7,21 +7,26 @@ import { useLiveTopics } from '../context/RealtimeContext';
  * in any of `topics`, and expose { data, loading, error, reload, setData }.
  */
 export function useApi(path, { params, topics = [], enabled = true, initial } = {}) {
-  const [data, setData] = useState(initial);
-  const [loading, setLoading] = useState(enabled && !!path);
+  const key = cacheKey(path, params);
+  const known = enabled && path ? cached(key) : undefined;
+  const [data, setLocal] = useState(known !== undefined ? known : initial);
+  const [loading, setLoading] = useState(enabled && !!path && known === undefined);
   const [error, setError] = useState(null);
-  const key = `${path}?${JSON.stringify(params || {})}`;
   const seq = useRef(0);
 
   const load = useCallback(
-    async (silent = false) => {
+    async (silent = false, share = false) => {
       if (!enabled || !path) return;
       const id = ++seq.current;
-      if (!silent) setLoading(true);
+      const before = cached(key);
+      if (before !== undefined && !silent) {
+        setLocal(before);
+        setLoading(false);
+      } else if (!silent) setLoading(true);
       try {
-        const r = await api.get(path, { params });
+        const fresh = await getShared(path, params, { share });
         if (id === seq.current) {
-          setData(r.data);
+          setLocal(fresh);
           setError(null);
         }
       } catch (e) {
@@ -35,10 +40,18 @@ export function useApi(path, { params, topics = [], enabled = true, initial } = 
   );
 
   useEffect(() => {
-    load();
+    load(false, true);
   }, [load]);
 
-  useLiveTopics(topics, () => load(true));
+  const setData = useCallback((next) => {
+    setLocal((old) => {
+      const value = typeof next === 'function' ? next(old) : next;
+      setCached(key, value);
+      return value;
+    });
+  }, [key]);
+
+  useLiveTopics(topics, () => load(true, true));
 
   return { data, setData, loading, error, reload: load };
 }

@@ -1,7 +1,5 @@
 import { env } from '../config/env.js';
 import { Router } from 'express';
-import ExcelJS from 'exceljs';
-import PDFDocument from 'pdfkit';
 import { Task, Project, DailyReport, Department } from '../models/index.js';
 import { ApiError } from '../middleware/error.js';
 import { allow } from '../middleware/auth.js';
@@ -326,6 +324,7 @@ router.get('/:type/export', async (req, res) => {
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
 
   if (format === 'xlsx') {
+    const { default: ExcelJS } = await import('exceljs'); // loaded only for exports, so the server starts faster
     const wb = new ExcelJS.Workbook();
     wb.creator = 'Logic Minds by Parii';
     const ws = wb.addWorksheet(report.title.slice(0, 31));
@@ -354,6 +353,7 @@ router.get('/:type/export', async (req, res) => {
   }
 
   // PDF
+  const { default: PDFDocument } = await import('pdfkit');
   res.setHeader('Content-Type', 'application/pdf');
   const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36 });
   doc.pipe(res);

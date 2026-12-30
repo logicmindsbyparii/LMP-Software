@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { RealtimeProvider } from './context/RealtimeContext';
@@ -25,6 +25,25 @@ const Announcements = lazy(() => import('./pages/Announcements'));
 const Notifications = lazy(() => import('./pages/Notifications'));
 const Settings = lazy(() => import('./pages/Settings'));
 
+/** Once the first screen is up, quietly fetch the other pages so menu clicks open at once. */
+function usePreload(user) {
+  const id = user?._id;
+  const isStaff = staff.includes(user?.role);
+  useEffect(() => {
+    if (!id) return;
+    const t = setTimeout(() => {
+      import('./pages/Tasks');
+      import('./pages/Attendance');
+      import('./pages/Projects');
+      import('./pages/DailyReports');
+      import('./pages/Calendar');
+      import('./pages/Leaves');
+      if (isStaff) import('./pages/Employees');
+    }, 2500);
+    return () => clearTimeout(t);
+  }, [id, isStaff]);
+}
+
 function Protected({ children, roles }) {
   const { user, loading, token } = useAuth();
   const location = useLocation();
@@ -37,6 +56,7 @@ function Protected({ children, roles }) {
 const staff = ['admin', 'manager'];
 
 export default function App() {
+  usePreload(useAuth().user);
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
