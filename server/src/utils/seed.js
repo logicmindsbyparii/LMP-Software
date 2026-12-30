@@ -1,8 +1,10 @@
+import crypto from 'crypto';
 import { Department, User } from '../models/index.js';
 
-export const DEFAULT_PASSWORD = 'Welcome@123';
 export const ADMIN_EMAIL = 'admin@company.local';
-export const ADMIN_PASSWORD = 'Admin@123';
+
+/** Random first password; shown once in the server log, never kept in the code. */
+const newPassword = () => crypto.randomBytes(9).toString('base64url');
 
 // Default team and office timings. Departments are an initial guess – change them in Employees.
 const EMPLOYEES = [
@@ -24,17 +26,23 @@ export async function ensureSeed() {
   const mkt = await Department.create({ name: 'Marketing Team', code: 'MKT', description: 'Digital marketing, social media & SEO', color: '#f47230' });
   const byCode = { DEV: dev._id, MKT: mkt._id };
 
+  const logins = [];
+  const adminPassword = newPassword();
+  logins.push(`${ADMIN_EMAIL} / ${adminPassword}`);
   await User.create({
-    employeeId: 'ADM001', name: 'Super Admin', email: ADMIN_EMAIL, password: ADMIN_PASSWORD, role: 'admin',
+    employeeId: 'ADM001', name: 'Super Admin', email: ADMIN_EMAIL, password: adminPassword, role: 'admin',
     designation: 'Administrator', schedule: { start: '10:00', end: '18:00' },
   });
   let n = 1;
   for (const e of EMPLOYEES) {
+    const password = newPassword();
+    const email = `${e.name.toLowerCase()}@company.local`;
+    logins.push(`${email} / ${password}`);
     await User.create({
       employeeId: `EMP${String(n++).padStart(3, '0')}`,
       name: e.name,
-      email: `${e.name.toLowerCase()}@company.local`,
-      password: DEFAULT_PASSWORD,
+      email,
+      password,
       role: 'employee',
       department: byCode[e.dept],
       designation: e.designation,
@@ -42,5 +50,5 @@ export async function ensureSeed() {
       weeklyOff: [0],
     });
   }
-  console.log(`[seed] admin: ${ADMIN_EMAIL} / ${ADMIN_PASSWORD}   employees: <name>@company.local / ${DEFAULT_PASSWORD}`);
+  console.log(`[seed] first logins (shown once, change them after signing in):\n  ${logins.join('\n  ')}`);
 }

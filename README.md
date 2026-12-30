@@ -51,10 +51,12 @@ The database, API and `.env` settings are the same as before, so your data carri
 
 On an empty database the server creates:
 
-| Account | Login | Password |
-|---|---|---|
-| Super Admin | `admin@company.local` (or `ADM001`) | `Admin@123` |
-| Dax, Hemil, Maan, Harshni, Vrushti, Pratham, Yash, Harnish | `<name>@company.local` (or `EMP001`…`EMP008`) | `Welcome@123` |
+| Account | Login |
+|---|---|
+| Super Admin | `admin@company.local` (or `ADM001`) |
+| Dax, Hemil, Maan, Harshni, Vrushti, Pratham, Yash, Harnish | `<name>@company.local` (or `EMP001`…`EMP008`) |
+
+Each account gets its own random password, printed once in the server window on that first start.
 
 The office timings from the brief are already set for each person.
 Teams: Dax, Hemil, Maan and Harshni in Development; Vrushti, Pratham, Yash and Harnish in Marketing. Older databases are updated to this once, on the first start (`server/src/utils/teams.js`); after that, change teams in Employees.
