@@ -152,7 +152,7 @@ export default function Marketing() {
       )}
 
       <TaskDrawer taskId={openTask} onClose={() => setOpenTask(null)} onChanged={() => reload(true)} />
-      <TaskFormModal open={assigning} onClose={() => setAssigning(false)} defaults={{ type: 'Content' }} onSaved={() => reload(true)} />
+      <TaskFormModal marketing open={assigning} onClose={() => setAssigning(false)} defaults={{ type: 'Content' }} onSaved={() => reload(true)} />
       <ClientDrawer id={openId} month={month} onClose={() => setOpenId(null)} />
       <ClientFormModal open={creating} onClose={() => setCreating(false)} onSaved={(c) => setOpenId(c._id)} />
     </div>

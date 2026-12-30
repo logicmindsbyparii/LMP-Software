@@ -12,11 +12,12 @@ import { Avatar, Badge, Button, Drawer, Field, Input, KeyValue, Modal, Select, S
 
 const EMPTY = { title: '', description: '', assignee: '', project: '', type: 'Feature', priority: 'Medium', status: 'Assigned', startDate: '', deadline: '', estimatedHours: '', attachments: [] };
 
-/** Create / edit task (admin & team leaders). */
-export function TaskFormModal({ open, onClose, task, defaults, onSaved }) {
+/** Create / edit task (admin & team leaders). Marketing tasks use a short form and only list the marketing team. */
+export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketing }) {
+  const short = marketing || task?.department?.code === 'MKT';
   const { isManager, user } = useAuth();
   const { data: users } = useDirectory();
-  const { data: projects } = useProjectList(open);
+  const { data: projects } = useProjectList(open && !short);
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const defaultsRef = useRef(defaults);
@@ -47,9 +48,11 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved }) {
     if (!form.assignee) return toast.error('Every task must have an assigned employee');
     setBusy(true);
     const payload = {
-      title: form.title, description: form.description, assignee: form.assignee, project: form.project || '', type: form.type, priority: form.priority, status: form.status,
-      startDate: form.startDate || '', deadline: form.deadline ? `${form.deadline}T18:00:00` : '', estimatedHours: form.estimatedHours === '' ? 0 : Number(form.estimatedHours), attachments: form.attachments,
+      title: form.title, description: form.description, assignee: form.assignee, status: form.status,
+      startDate: form.startDate || '', deadline: form.deadline ? `${form.deadline}T18:00:00` : '',
     };
+    if (!short) Object.assign(payload, { project: form.project || '', type: form.type, priority: form.priority, estimatedHours: form.estimatedHours === '' ? 0 : Number(form.estimatedHours), attachments: form.attachments });
+    else if (!task) payload.type = form.type;
     try {
       const r = task ? await api.put(`/tasks/${task._id}`, payload) : await api.post('/tasks', payload);
       toast.success(task ? 'Task updated' : 'Task assigned');
@@ -62,7 +65,7 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved }) {
     }
   };
 
-  const assignable = userOptions(users, { department: isManager ? user.department?._id : undefined });
+  const assignable = userOptions(users, { department: isManager ? user.department?._id : undefined, code: short ? 'MKT' : undefined });
 
   return (
     <Modal
@@ -80,15 +83,15 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved }) {
     >
       <form id="task-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
         <Field label="Task title" required className="sm:col-span-2">
-          <Input value={form.title} onChange={set('title')} required maxLength={200} placeholder="e.g. Build checkout page" autoFocus />
+          <Input value={form.title} onChange={set('title')} required maxLength={200} placeholder={short ? 'e.g. Reel for the new offer' : 'e.g. Build checkout page'} autoFocus />
         </Field>
         <Field label="Description" className="sm:col-span-2">
           <Textarea rows={4} value={form.description} onChange={set('description')} placeholder="What needs to be done, acceptance criteria, links…" />
         </Field>
-        <Field label="Assigned employee" required>
+        <Field label="Assigned employee" required className={short ? 'sm:col-span-2' : undefined}>
           <Select value={form.assignee} onChange={set('assignee')} options={assignable} placeholder="Select employee" required />
         </Field>
-        <Field label="Project">
+        {!short && <><Field label="Project">
           <Select value={form.project} onChange={set('project')} options={(projects || []).map((p) => ({ value: p._id, label: p.name }))} placeholder="No project" />
         </Field>
         <Field label="Type">
@@ -96,22 +99,22 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved }) {
         </Field>
         <Field label="Priority">
           <Select value={form.priority} onChange={set('priority')} options={TASK_PRIORITIES} />
-        </Field>
+        </Field></>}
         <Field label="Start date">
           <Input type="date" value={form.startDate} onChange={set('startDate')} />
         </Field>
         <Field label="Deadline">
           <Input type="date" value={form.deadline} onChange={set('deadline')} min={form.startDate || undefined} />
         </Field>
-        <Field label="Estimated hours">
+        {!short && <Field label="Estimated hours">
           <Input type="number" min="0" step="0.5" value={form.estimatedHours} onChange={set('estimatedHours')} placeholder="0" />
-        </Field>
-        <Field label="Status">
+        </Field>}
+        <Field label="Status" className={short ? 'sm:col-span-2' : undefined}>
           <Select value={form.status} onChange={set('status')} options={TASK_STATUSES} />
         </Field>
-        <Field label="Attachments" className="sm:col-span-2">
+        {!short && <Field label="Attachments" className="sm:col-span-2">
           <FileUpload value={form.attachments} onChange={set('attachments')} />
-        </Field>
+        </Field>}
       </form>
     </Modal>
   );
