@@ -1,4 +1,5 @@
 import multer from 'multer';
+import { env } from '../config/env.js';
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -26,12 +27,15 @@ export function errorHandler(err, _req, res, _next) {
     message = `Invalid ${err.path}`;
   } else if (err instanceof multer.MulterError) {
     status = 400;
-    message = err.code === 'LIMIT_FILE_SIZE' ? 'File is too large (max 15 MB)' : err.message;
+    message = err.code === 'LIMIT_FILE_SIZE' ? `File is too large (max ${env.blobToken ? 4 : 15} MB)` : err.message;
   } else if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
     status = 401;
     message = 'Your session has expired. Please sign in again.';
   }
 
-  if (status >= 500) console.error(err);
+  if (status >= 500) {
+    console.error(err);
+    if (env.isProd || env.onVercel) message = 'Something went wrong. Please try again.'; // details stay in the server log
+  }
   res.status(status).json({ message });
 }

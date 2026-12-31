@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { KeyRound, Save, UserRound } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { api, errMsg } from '../api/client';
+import { api, errMsg, TOKEN_KEY } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Avatar, Button, Card, CardHeader, Field, Input, KeyValue, PageHeader } from '../components/ui';
 import FileUpload from '../components/FileUpload';
@@ -38,7 +38,8 @@ function SettingsForm() {
     if (pw.newPassword !== pw.confirm) return toast.error('New passwords do not match');
     setBusy('pw');
     try {
-      await api.post('/auth/change-password', pw);
+      const { data } = await api.post('/auth/change-password', pw);
+      if (data.token) localStorage.setItem(TOKEN_KEY, data.token); // other devices are signed out, this one stays in
       toast.success('Password changed');
       setPw({ currentPassword: '', newPassword: '', confirm: '' });
     } catch (err) {

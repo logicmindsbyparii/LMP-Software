@@ -73,7 +73,7 @@ export default function FileUpload({ value = [], onChange, accept, multiple = tr
         >
           {busy ? <Spinner /> : accept?.includes('image') ? <ImageIcon className="size-6 text-brand-500" /> : <UploadCloud className="size-6 text-brand-500" />}
           <p className="mt-1.5 text-[13.5px] font-bold text-ink">{label}</p>
-          <p className="text-[12px] text-muted">Drop files here or click to choose. Up to 15 MB each.</p>
+          <p className="text-[12px] text-muted">Drop files here or click to choose. Up to 4 MB each.</p>
         </div>
       )}
       <input ref={input} type="file" hidden multiple={multiple} accept={accept} onChange={(e) => upload(e.target.files)} />

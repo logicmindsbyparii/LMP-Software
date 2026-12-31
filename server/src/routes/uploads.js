@@ -9,8 +9,9 @@ router.post('/', upload.array('files', 10), async (req, res) => {
   let urls;
   if (useBlob) {
     const { put } = await import('@vercel/blob');
+    // The type follows from the checked file ending, not from what the sender claims.
     urls = await Promise.all(
-      req.files.map((f) => put(`uploads/${newFileName(f.originalname)}`, f.buffer, { access: 'public', contentType: f.mimetype }).then((b) => b.url))
+      req.files.map((f) => put(`uploads/${newFileName(f.originalname)}`, f.buffer, { access: 'public' }).then((b) => b.url))
     );
   } else {
     urls = req.files.map((f) => `/uploads/${f.filename}`);

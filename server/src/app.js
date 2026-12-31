@@ -4,10 +4,11 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
+import { rateLimit } from 'express-rate-limit';
 import { env, ROOT_DIR, UPLOAD_DIR } from './config/env.js';
 import { connectDB } from './config/db.js';
 import { protect } from './middleware/auth.js';
-import { errorHandler, notFound } from './middleware/error.js';
+import { ApiError, errorHandler, notFound } from './middleware/error.js';
 import { ensureSeed } from './utils/seed.js';
 import { applyPermissions, applyTeams } from './utils/teams.js';
 import { freshStart } from './utils/freshStart.js';
@@ -27,6 +28,13 @@ import reportRoutes from './routes/reports.js';
 import uploadRoutes from './routes/uploads.js';
 import pushRoutes from './routes/push.js';
 import { notifications, announcements, activity } from './routes/notifications.js';
+
+/** Database commands start with "$"; nothing people type into this app does as a field name. */
+function hasOperator(v, depth = 0) {
+  if (!v || typeof v !== 'object') return false;
+  if (depth > 20) return true;
+  return Object.entries(v).some(([k, x]) => k.startsWith('$') || k === '__proto__' || hasOperator(x, depth + 1));
+}
 
 let ready = null;
 
@@ -54,7 +62,11 @@ export function createApp({ serveClient = true, beforeApi } = {}) {
   app.set('trust proxy', 1);
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' }, contentSecurityPolicy: false }));
   app.use(cors({ origin: env.clientUrls, credentials: true }));
+  // Far above normal use, also for a whole office behind one connection.
+  app.use('/api', rateLimit({ windowMs: 60_000, limit: 1500, standardHeaders: true, legacyHeaders: false, message: { message: 'Too many requests. Wait a minute and try again.' } }));
+  app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
   app.use(express.json({ limit: '2mb' }));
+  app.use((req, _res, next) => next(hasOperator(req.body) || hasOperator(req.query) ? new ApiError(400, 'Invalid request') : undefined));
   if (!env.isProd) app.use(morgan('dev'));
 
   app.get('/api/health', (_req, res) => res.json({ ok: true, time: new Date() }));

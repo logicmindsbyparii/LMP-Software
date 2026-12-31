@@ -6,8 +6,11 @@ const ObjectId = Schema.Types.ObjectId;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
+// Links to files: only our own uploads or https, never script links.
+const FILE_URL = [/^(https:\/\/|\/uploads\/)/i, 'This file link is not allowed'];
+
 const attachmentSchema = new Schema(
-  { name: String, url: { type: String, required: true }, size: Number, mime: String, uploadedBy: { type: ObjectId, ref: 'User' } },
+  { name: String, url: { type: String, required: true, match: FILE_URL }, size: Number, mime: String, uploadedBy: { type: ObjectId, ref: 'User' } },
   { _id: true, timestamps: { createdAt: true, updatedAt: false } }
 );
 
@@ -38,7 +41,7 @@ const userSchema = new Schema(
     department: { type: ObjectId, ref: 'Department' },
     designation: { type: String, trim: true, maxlength: 80 },
     phone: { type: String, trim: true, maxlength: 20 },
-    avatar: String,
+    avatar: { type: String, match: FILE_URL },
     joiningDate: { type: Date, default: Date.now },
     schedule: {
       start: { type: String, default: '11:00', match: [TIME, 'Start time must be HH:mm'] },
@@ -47,11 +50,14 @@ const userSchema = new Schema(
     weeklyOff: { type: [Number], default: [0] }, // 0 = Sunday … 6 = Saturday
     status: { type: String, enum: ['active', 'inactive', 'on-leave', 'terminated'], default: 'active' },
     lastLogin: Date,
+    passwordChangedAt: Date,
   },
   { timestamps: true }
 );
 userSchema.pre('save', async function () {
-  if (this.isModified('password')) this.password = await bcrypt.hash(this.password, 12);
+  if (!this.isModified('password')) return;
+  this.password = await bcrypt.hash(this.password, 12);
+  if (!this.isNew) this.passwordChangedAt = new Date();
 });
 userSchema.methods.comparePassword = function (plain) {
   return bcrypt.compare(plain, this.password);
@@ -59,6 +65,7 @@ userSchema.methods.comparePassword = function (plain) {
 userSchema.set('toJSON', {
   transform: (_d, ret) => {
     delete ret.password;
+    delete ret.passwordChangedAt;
     delete ret.__v;
     return ret;
   },

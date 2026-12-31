@@ -19,13 +19,14 @@ export const env = {
   blobToken: process.env.BLOB_READ_WRITE_TOKEN || '',
   jwtSecret: process.env.JWT_SECRET || 'dev-only-secret',
   jwtExpires: process.env.JWT_EXPIRES || '7d',
-  clientUrls: (process.env.CLIENT_URL || 'http://localhost:5173').split(',').map((s) => s.trim()),
+  // Other websites that may call the API. On Vercel the app and the API share one address, so there are none.
+  clientUrls: (process.env.CLIENT_URL || (process.env.VERCEL ? '' : 'http://localhost:5173')).split(',').map((s) => s.trim()).filter(Boolean),
   lateGraceMinutes: Number(process.env.LATE_GRACE_MINUTES ?? 10),
   // First day attendance counts (YYYY-MM-DD). Earlier days are never marked absent.
   attendanceStart: process.env.ATTENDANCE_START || '2026-12-31',
   isProd: process.env.NODE_ENV === 'production',
 };
 
-if (env.isProd && (!process.env.JWT_SECRET || env.jwtSecret.length < 24)) {
+if ((env.isProd || env.onVercel) && (!process.env.JWT_SECRET || env.jwtSecret.length < 24)) {
   throw new Error('JWT_SECRET must be set to a long random value in production');
 }
