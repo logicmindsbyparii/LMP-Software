@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { Attendance, Leave, User, ATTENDANCE_STATUSES } from '../models/index.js';
 import { ApiError } from '../middleware/error.js';
 import { allow } from '../middleware/auth.js';
-import { logActivity, notify } from '../utils/activity.js';
+import { adminIds, logActivity, notify } from '../utils/activity.js';
 import { emitChange } from '../utils/realtime.js';
 import { buildAttendance, computeAttendance, holidayKeys, liveState, liveWorkedMinutes } from '../utils/attendance.js';
 import { assertCanSeeUser, scopedUsers, userScope } from '../utils/access.js';
@@ -34,8 +34,7 @@ router.post('/check-in', async (req, res) => {
   computeAttendance(rec, req.user.schedule);
   await rec.save();
   logActivity(req, 'check-in', 'attendance', rec._id, `${req.user.name} checked in at ${hhmm(rec.checkIn)}${rec.status === 'late' ? ` (late by ${rec.lateMinutes} min)` : ''}`);
-  const watchers = await User.find({ $or: [{ role: 'admin' }, { checkInAlerts: true }], status: 'active', _id: { $ne: req.user._id } }).distinct('_id');
-  notify(watchers, { type: 'attendance', title: 'Check-in', message: `${req.user.name} checked in at ${time12(rec.checkIn)}${rec.status === 'late' ? `, ${rec.lateMinutes} min late` : ''}`, link: '/attendance' });
+  notify((await adminIds()).filter((id) => String(id) !== String(req.user._id)), { by: req.user._id, type: 'attendance', title: 'Check-in', message: `${req.user.name} checked in at ${time12(rec.checkIn)}${rec.status === 'late' ? `, ${rec.lateMinutes} min late` : ''}`, link: '/attendance' });
   emitChange('attendance');
   return respondToday(req, res);
 });

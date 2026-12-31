@@ -29,6 +29,7 @@ router.post('/', async (req, res) => {
   logActivity(req, 'create', 'leave', leave._id, `${req.user.name} requested ${type || 'casual'} leave ${from} → ${to}`);
   const managers = await User.find({ role: 'manager', department: req.user.department?._id, status: 'active' }).distinct('_id');
   notify([...(await adminIds()), ...managers].filter((id) => String(id) !== String(req.user._id)), {
+    by: req.user._id,
     type: 'leave', title: 'New leave request', message: `${req.user.name}: ${from} → ${to} (${type || 'casual'})`, link: '/leaves',
   });
   emitChange('leaves', 'calendar');

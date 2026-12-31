@@ -117,7 +117,7 @@ export default function Employees() {
   );
 }
 
-const EMPTY = { name: '', employeeId: '', email: '', password: '', role: 'employee', canAssign: false, checkInAlerts: false, department: '', designation: '', phone: '', avatar: '', joiningDate: toInputDate(new Date()), schedule: { start: '11:00', end: '18:00' }, weeklyOff: [0], status: 'active' };
+const EMPTY = { name: '', employeeId: '', email: '', password: '', role: 'employee', canAssign: false, adminAlerts: false, department: '', designation: '', phone: '', avatar: '', joiningDate: toInputDate(new Date()), schedule: { start: '11:00', end: '18:00' }, weeklyOff: [0], status: 'active' };
 
 export function EmployeeFormModal({ user, onClose, onSaved }) {
   const { user: me } = useAuth();
@@ -183,8 +183,8 @@ export function EmployeeFormModal({ user, onClose, onSaved }) {
         )}
         {form.role !== 'admin' && (
           <label className="flex items-center gap-2.5 text-[14px] font-semibold sm:col-span-2">
-            <input type="checkbox" checked={!!form.checkInAlerts} onChange={(e) => setForm((f) => ({ ...f, checkInAlerts: e.target.checked }))} className="size-4" />
-            Gets a notification when anyone checks in
+            <input type="checkbox" checked={!!form.adminAlerts} onChange={(e) => setForm((f) => ({ ...f, adminAlerts: e.target.checked }))} className="size-4" />
+            Gets every notification the admin gets
           </label>
         )}
         <div className="sm:col-span-2">

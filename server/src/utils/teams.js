@@ -52,8 +52,8 @@ async function grantOnce(key, field, names) {
   console.log(`[teams] ${field}: ${given.join(', ') || 'nobody'}`);
 }
 
-/** Who may give tasks to their team, and who hears about check-ins, besides admins. */
+/** Who may give tasks to their team, and who gets the admins' notifications too. */
 export async function applyPermissions() {
   await grantOnce('task-assigners-2026-12', 'canAssign', ['Hemil', 'Vrushti']);
-  await grantOnce('check-in-alerts-2026-12', 'checkInAlerts', ['Hemil', 'Dax']);
+  await grantOnce('admin-alerts-2026-12', 'adminAlerts', ['Hemil', 'Dax']);
 }

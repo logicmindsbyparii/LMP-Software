@@ -34,7 +34,7 @@ const userSchema = new Schema(
     password: { type: String, required: true, minlength: [6, 'Password must be at least 6 characters'], select: false },
     role: { type: String, enum: ROLES, default: 'employee' },
     canAssign: { type: Boolean, default: false }, // employee who may give tasks to their own team
-    checkInAlerts: { type: Boolean, default: false }, // is told when anyone checks in (admins always are)
+    adminAlerts: { type: Boolean, default: false }, // also gets every notification that goes to an admin
     department: { type: ObjectId, ref: 'Department' },
     designation: { type: String, trim: true, maxlength: 80 },
     phone: { type: String, trim: true, maxlength: 20 },
