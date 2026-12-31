@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import App from './App';
+import AutoUpdate from './components/AutoUpdate';
 import { AuthProvider } from './context/AuthContext';
 import { ConfirmProvider } from './components/ui';
 import './index.css';
@@ -13,6 +14,7 @@ createRoot(document.getElementById('root')).render(
       <AuthProvider>
         <ConfirmProvider>
           <App />
+          <AutoUpdate />
           <Toaster
             position="top-right"
             containerStyle={{ top: 84 }}
