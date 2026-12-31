@@ -43,6 +43,7 @@ async function assertAssignable(req, assigneeId) {
   if (!assignee || assignee.status === 'terminated') throw new ApiError(400, 'Choose a valid employee to assign the task to');
   if (isManager(req.user) && deptId(assignee) !== deptId(req.user)) throw new ApiError(403, 'Team leaders can only assign tasks to their own department');
   const employee = !isAdmin(req.user) && !isManager(req.user);
+  if (employee && String(assignee._id) !== String(req.user._id) && !req.user.canAssign) throw new ApiError(403, 'You can add tasks only for yourself');
   if (employee && String(assignee._id) !== String(req.user._id) && (isAdmin(assignee) || !deptId(req.user) || deptId(assignee) !== deptId(req.user))) throw new ApiError(403, 'You can give tasks only to people in your own team');
   return assignee;
 }
@@ -82,7 +83,7 @@ async function assertProject(req, project) {
   if (project && !(await Project.exists({ _id: project, ...projectScope(req.user) }))) throw new ApiError(400, 'Project not found, or you are not part of it');
 }
 
-// Admins and team leaders assign tasks. Employees add tasks for themselves or a teammate.
+// Admins and team leaders assign tasks. Employees add tasks for themselves; those with `canAssign` also give them to their team.
 router.post('/', async (req, res) => {
   const own = !isAdmin(req.user) && !isManager(req.user);
   const data = Object.fromEntries(FIELDS.filter((k) => req.body[k] !== undefined && req.body[k] !== '').map((k) => [k, req.body[k]]));

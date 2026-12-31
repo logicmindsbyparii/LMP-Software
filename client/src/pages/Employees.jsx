@@ -67,7 +67,7 @@ export default function Employees() {
                     <td><UserCell user={u} /></td>
                     <td className="tabular text-[12.5px] text-muted">{u.employeeId}</td>
                     <td>{u.department?.name || '—'}</td>
-                    <td><Badge tone={u.role === 'admin' ? 'navy' : u.role === 'manager' ? 'violet' : 'gray'}>{ROLE_LABEL[u.role]}</Badge></td>
+                    <td><Badge tone={u.role === 'admin' ? 'navy' : u.role === 'manager' ? 'violet' : 'gray'}>{ROLE_LABEL[u.role]}</Badge>{u.role === 'employee' && u.canAssign && <Badge tone="blue" className="ml-1.5">Assigns tasks</Badge>}</td>
                     <td className="whitespace-nowrap tabular">{fmtHHMM(u.schedule?.start)} – {fmtHHMM(u.schedule?.end)}</td>
                     <td className="text-muted">{(u.weeklyOff || []).map((d) => DAYS[d].slice(0, 3)).join(', ') || '—'}</td>
                     <td className="text-[12.5px]"><div>{u.email}</div><div className="text-muted">{u.phone || ''}</div></td>
@@ -117,7 +117,7 @@ export default function Employees() {
   );
 }
 
-const EMPTY = { name: '', employeeId: '', email: '', password: '', role: 'employee', department: '', designation: '', phone: '', avatar: '', joiningDate: toInputDate(new Date()), schedule: { start: '11:00', end: '18:00' }, weeklyOff: [0], status: 'active' };
+const EMPTY = { name: '', employeeId: '', email: '', password: '', role: 'employee', canAssign: false, department: '', designation: '', phone: '', avatar: '', joiningDate: toInputDate(new Date()), schedule: { start: '11:00', end: '18:00' }, weeklyOff: [0], status: 'active' };
 
 export function EmployeeFormModal({ user, onClose, onSaved }) {
   const { user: me } = useAuth();
@@ -175,6 +175,12 @@ export function EmployeeFormModal({ user, onClose, onSaved }) {
         <Field label="Employment status"><Select value={form.status} onChange={set('status')} options={['active', 'inactive', 'on-leave', 'terminated']} /></Field>
         <Field label="Office start time" required><Input type="time" value={form.schedule.start} onChange={setSched('start')} required /></Field>
         <Field label="Office end time" required><Input type="time" value={form.schedule.end} onChange={setSched('end')} required /></Field>
+        {form.role === 'employee' && (
+          <label className="flex items-center gap-2.5 text-[14px] font-semibold sm:col-span-2">
+            <input type="checkbox" checked={!!form.canAssign} onChange={(e) => setForm((f) => ({ ...f, canAssign: e.target.checked }))} className="size-4" />
+            Can assign tasks to their own team
+          </label>
+        )}
         <div className="sm:col-span-2">
           <span className="label">Weekly off</span>
           <div className="flex flex-wrap gap-1.5">

@@ -8,7 +8,7 @@ import { emitChange } from '../utils/realtime.js';
 import { assertCanSeeUser, deptId, isManager } from '../utils/access.js';
 
 const router = Router();
-const EDITABLE = ['employeeId', 'name', 'email', 'role', 'department', 'designation', 'phone', 'avatar', 'joiningDate', 'schedule', 'weeklyOff', 'status'];
+const EDITABLE = ['employeeId', 'name', 'email', 'role', 'canAssign', 'department', 'designation', 'phone', 'avatar', 'joiningDate', 'schedule', 'weeklyOff', 'status'];
 
 const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj[k] !== undefined).map((k) => [k, obj[k]]));
 const clean = (body) => {

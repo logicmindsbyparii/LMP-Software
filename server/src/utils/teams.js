@@ -36,3 +36,21 @@ export async function applyTeams() {
   await done.insertOne({ _id: KEY, at: new Date(), moved });
   if (moved.length) console.log(`[teams] updated: ${moved.join(', ')}`);
 }
+
+const ASSIGN_KEY = 'task-assigners-2026-12';
+const ASSIGNERS = ['Hemil', 'Vrushti'];
+
+/** One-time: who may give tasks to their team, besides admins. After this, it is changed in Employees. */
+export async function applyAssigners() {
+  const done = mongoose.connection.db.collection('app_updates');
+  if (await done.findOne({ _id: ASSIGN_KEY })) return;
+  const given = [];
+  for (const name of ASSIGNERS) {
+    const found = await User.find({ role: { $ne: 'admin' }, name: new RegExp(`^${name}(\\s|$)`, 'i') });
+    if (found.length !== 1) continue; // missing, or two people share the name: leave it to the admin
+    await User.updateOne({ _id: found[0]._id }, { $set: { canAssign: true } });
+    given.push(found[0].name);
+  }
+  await done.updateOne({ _id: ASSIGN_KEY }, { $setOnInsert: { at: new Date(), given } }, { upsert: true });
+  console.log(`[teams] can assign tasks: ${given.join(', ') || 'nobody'}`);
+}

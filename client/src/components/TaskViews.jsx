@@ -12,10 +12,11 @@ import { Avatar, Badge, Button, Drawer, Field, Input, KeyValue, Modal, Select, S
 
 const EMPTY = { title: '', description: '', assignee: '', project: '', type: 'Feature', priority: 'Medium', status: 'Assigned', startDate: '', deadline: '', estimatedHours: '', attachments: [] };
 
-/** Create / edit task. Admins and team leaders assign to others; employees add tasks for themselves or a teammate. Marketing tasks use a short form and only list the marketing team. */
+/** Create / edit task. Admins and team leaders assign to others; employees add tasks for themselves, and for their team when `canAssign` is on. Marketing tasks use a short form and only list the marketing team. */
 export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketing }) {
   const { isManager, isStaff, deptCode, user } = useAuth();
   const self = !isStaff;
+  const pick = isStaff || !!user.canAssign; // may choose who does the task
   const given = self && !!task && (task.assignee?._id || task.assignee) !== user._id; // a teammate's task: only they change its status
   const short = marketing || (task ? task.department?.code === 'MKT' : self && deptCode === 'MKT');
   const { data: users } = useDirectory();
@@ -75,7 +76,7 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
       open={open}
       onClose={onClose}
       title={task ? 'Edit task' : self ? 'Add a task' : 'Assign a new task'}
-      subtitle={task ? undefined : self ? 'For yourself or a teammate. Your admin can see it too.' : 'The employee is notified instantly.'}
+      subtitle={task ? undefined : self ? (pick ? 'For yourself or your team. Your admin can see it too.' : 'It is added to your own list, and your admin can see it.') : 'The employee is notified instantly.'}
       size="lg"
       footer={
         <>
@@ -91,9 +92,9 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
         <Field label="Description" className="sm:col-span-2">
           <Textarea rows={4} value={form.description} onChange={set('description')} placeholder="What needs to be done, acceptance criteria, links…" />
         </Field>
-        <Field label={self ? 'Who will do it' : 'Assigned employee'} required className={short ? 'sm:col-span-2' : undefined}>
+        {pick && <Field label={self ? 'Who will do it' : 'Assigned employee'} required className={short ? 'sm:col-span-2' : undefined}>
           <Select value={form.assignee} onChange={set('assignee')} options={assignable} placeholder="Select employee" required />
-        </Field>
+        </Field>}
         {!short && <><Field label="Project">
           <Select value={form.project} onChange={set('project')} options={(projects || []).map((p) => ({ value: p._id, label: p.name }))} placeholder="No project" />
         </Field>
