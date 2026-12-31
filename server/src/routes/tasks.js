@@ -136,6 +136,23 @@ router.put('/:id', async (req, res) => {
   const before = { status: task.status, assignee: String(task.assignee), deadline: task.deadline, priority: task.priority };
   const manager = isAdmin(req.user) || isManager(req.user);
 
+  // Several people ticked: the task stays with whoever has it (or moves to the first one), the others get their own copy.
+  let extra = [];
+  if (Array.isArray(req.body.assignees)) {
+    if (!manager && (String(task.assignedBy) !== String(req.user._id) || task.status === 'Completed')) throw new ApiError(403, 'You can give out only tasks you added');
+    const ids = [...new Set(req.body.assignees.filter(Boolean).map(String))];
+    if (!ids.length) throw new ApiError(400, 'Every task must have an assigned employee');
+    if (ids.length > 50) throw new ApiError(400, 'Choose at most 50 people at a time');
+    const keep = ids.includes(before.assignee) ? before.assignee : ids[0];
+    req.body.assignee = keep;
+    extra = await Promise.all(ids.filter((id) => id !== keep).map((id) => assertAssignable(req, id)));
+    if (extra.length) {
+      const have = await Task.find({ title: String(req.body.title || task.title).trim(), assignee: { $in: extra.map((p) => p._id) }, status: { $ne: 'Completed' } }).distinct('assignee');
+      const already = extra.filter((p) => have.some((id) => String(id) === String(p._id)));
+      if (already.length) throw new ApiError(400, `${nameList(already)} already ${already.length > 1 ? 'have' : 'has'} this task`);
+    }
+  }
+
   if (manager) {
     for (const k of FIELDS) if (req.body[k] !== undefined) task[k] = req.body[k] === '' ? undefined : req.body[k];
     if (req.body.assignee && String(req.body.assignee) !== before.assignee) await assertAssignable(req, req.body.assignee);
@@ -171,14 +188,30 @@ router.put('/:id', async (req, res) => {
   if (task.status !== 'Completed') task.completedAt = undefined;
   if (task.isModified('deadline')) task.reminders = {};
   await task.save();
+  const copies = await Promise.all(extra.map((person) => Task.create({
+    ...Object.fromEntries(['title', 'description', 'project', 'type', 'priority', 'startDate', 'deadline', 'estimatedHours'].map((k) => [k, task[k]])),
+    attachments: (task.attachments || []).map((a) => (a.toObject ? a.toObject() : a)),
+    assignee: person._id,
+    department: person.department,
+    status: 'Assigned',
+    assignedBy: req.user._id,
+    assignedDate: new Date(),
+  })));
 
   const changes = [];
   if (before.status !== task.status) changes.push(`status ${before.status} → ${task.status}`);
   if (before.assignee !== String(task.assignee)) changes.push(`given to ${(await User.findById(task.assignee))?.name || 'someone else'}`);
   if (String(before.deadline) !== String(task.deadline)) changes.push('deadline changed');
+  if (extra.length) changes.push(`also given to ${nameList(extra)}`);
   logActivity(req, 'update', 'task', task._id, `Updated "${task.title}"${changes.length ? `: ${changes.join(', ')}` : ''}`, { before });
 
   const link = `/tasks?open=${task._id}`;
+  for (const t of copies) {
+    if (String(t.assignee) !== String(req.user._id)) notify(t.assignee, { type: 'task-assigned', title: 'New task assigned', message: `${req.user.name} assigned you "${t.title}"${t.deadline ? ` · due ${dayText(t.deadline)}` : ''}`, link: `/tasks?open=${t._id}` });
+  }
+  if (extra.length && !manager) {
+    notify(await leadersOf(req.user), { by: [req.user._id, ...extra.map((p) => p._id)], type: 'task-update', title: 'New task added', message: `${req.user.name} gave "${task.title}" to ${nameList(extra)}`, link: `/tasks?open=${copies[0]._id}` });
+  }
   if (before.assignee !== String(task.assignee)) {
     notify(task.assignee, { type: 'task-assigned', title: 'Task assigned to you', message: `"${task.title}" was assigned to you by ${req.user.name}`, link });
   }

@@ -10,7 +10,7 @@ import { ago, dueInfo, fmtDate, fmtDateTime, toInputDate } from '../lib/format';
 import FileUpload, { AttachmentList } from './FileUpload';
 import { Avatar, Badge, Button, Drawer, Field, Input, KeyValue, Modal, Select, Spinner, StatusBadge, Textarea, cx, useConfirm } from './ui';
 
-const EMPTY = { title: '', description: '', assignee: '', assignees: [], project: '', type: 'Feature', priority: 'Medium', status: 'Assigned', startDate: '', deadline: '', estimatedHours: '', attachments: [] };
+const EMPTY = { title: '', description: '', assignees: [], project: '', type: 'Feature', priority: 'Medium', status: 'Assigned', startDate: '', deadline: '', estimatedHours: '', attachments: [] };
 
 /** Create / edit task. Admins and team leaders assign to others; employees add tasks for themselves, and for their team when `canAssign` is on. Marketing tasks use a short form and only list the marketing team; development tasks only list developers. */
 export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketing, development }) {
@@ -33,7 +33,7 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
         ? {
             ...EMPTY,
             ...task,
-            assignee: task.assignee?._id || task.assignee || '',
+            assignees: [task.assignee?._id || task.assignee].filter(Boolean),
             project: task.project?._id || task.project || '',
             startDate: toInputDate(task.startDate),
             deadline: toInputDate(task.deadline),
@@ -49,10 +49,12 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
   const submit = async (e) => {
     e.preventDefault();
     const people = assignable.map((o) => o.value).filter((id) => form.assignees.includes(id));
-    if (pick && !(task ? form.assignee : people.length)) return toast.error('Select at least one employee');
+    // Someone who left is not in the list, but keeps the task unless it is given to others.
+    if (task && !people.length) people.push(...form.assignees);
+    if (pick && !people.length) return toast.error('Select at least one employee');
     setBusy(true);
     const payload = {
-      title: form.title, description: form.description, ...(task ? { assignee: form.assignee } : { assignees: pick ? people : [user._id] }), status: form.status,
+      title: form.title, description: form.description, ...(pick ? { assignees: people } : !task && { assignees: [user._id] }), status: form.status,
       startDate: form.startDate || '', deadline: form.deadline ? `${form.deadline}T18:00:00` : '',
     };
     if (given) delete payload.status;
@@ -60,7 +62,7 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
     else if (!task) Object.assign(payload, { type: form.type, project: form.project || '' });
     try {
       const r = task ? await api.put(`/tasks/${task._id}`, payload) : await api.post('/tasks', payload);
-      toast.success(task ? 'Task updated' : people.length > 1 ? `Task given to ${people.length} people` : self ? 'Task added' : 'Task assigned');
+      toast.success(task ? (people.length > 1 ? 'Task updated and given to everyone selected' : 'Task updated') : people.length > 1 ? `Task given to ${people.length} people` : self ? 'Task added' : 'Task assigned');
       onSaved?.(r.data);
       onClose();
     } catch (err) {
@@ -93,10 +95,7 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
         <Field label="Description" className="sm:col-span-2">
           <Textarea rows={4} value={form.description} onChange={set('description')} placeholder="What needs to be done, acceptance criteria, links…" />
         </Field>
-        {pick && !task && <PeoplePicker className="sm:col-span-2" label={self ? 'Who will do it' : 'Assigned employees'} users={(users || []).filter((u) => assignable.some((o) => o.value === u._id))} value={form.assignees} onChange={set('assignees')} />}
-        {pick && task && <Field label={self ? 'Who will do it' : 'Assigned employee'} required className={short ? 'sm:col-span-2' : undefined}>
-          <Select value={form.assignee} onChange={set('assignee')} options={assignable} placeholder="Select employee" required />
-        </Field>}
+        {pick && <PeoplePicker className="sm:col-span-2" label={self ? 'Who will do it' : 'Assigned employees'} users={(users || []).filter((u) => assignable.some((o) => o.value === u._id))} value={form.assignees} onChange={set('assignees')} />}
         {!short && <><Field label="Project">
           <Select value={form.project} onChange={set('project')} options={(projects || []).map((p) => ({ value: p._id, label: p.name }))} placeholder="No project" />
         </Field>
