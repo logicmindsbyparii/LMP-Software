@@ -7,7 +7,7 @@ import { adminIds, logActivity, notify, notifyAdmins } from '../utils/activity.j
 import { emitChange } from '../utils/realtime.js';
 import { buildAttendance, computeAttendance, liveWorkedMinutes } from '../utils/attendance.js';
 import { assertCanSeeUser, isAdmin, scopedUsers, userScope } from '../utils/access.js';
-import { currentMonth, dateKey, isDateKey, isMonth, monthRange, toMinutes } from '../utils/time.js';
+import { addDays, currentMonth, dateKey, isDateKey, isMonth, monthRange, toMinutes } from '../utils/time.js';
 import { applyShift, shiftOn } from '../utils/dayShift.js';
 import { liveBoard } from '../utils/liveBoard.js';
 import { env } from '../config/env.js';
@@ -277,6 +277,46 @@ router.delete('/day-shifts/:id', mayChangeTimes, async (req, res) => {
   }
   emitChange('attendance');
   res.json({ message: 'Regular time applies again' });
+});
+
+/* ------------------- Check-out for someone who forgot it ------------------ */
+const stillOpen = (req) => ({
+  date: { $gte: addDays(dateKey(), -31), $lte: dateKey() },
+  checkIn: { $ne: null },
+  checkOut: null,
+  ...(!isAdmin(req.user) && { user: { $ne: req.user._id } }), // their own goes through the normal button or an admin
+});
+
+router.get('/open', mayChangeTimes, async (req, res) => {
+  res.json(await Attendance.find(stillOpen(req)).select('user date checkIn expectedOut').populate('user', 'name avatar').sort({ date: -1, checkIn: 1 }).lean());
+});
+
+router.put('/open/:id', mayChangeTimes, async (req, res) => {
+  const { time } = req.body;
+  if (!TIME.test(time)) throw new ApiError(400, 'Enter a check-out time');
+  const rec = await Attendance.findById(req.params.id);
+  if (!rec?.checkIn) throw new ApiError(404, 'Attendance record not found');
+  if (!isAdmin(req.user) && String(rec.user) === String(req.user._id)) throw new ApiError(403, 'Ask an admin to correct your own check-out');
+  if (rec.checkOut) throw new ApiError(400, `Already checked out at ${timeText(rec.checkOut)}`);
+  const at = parseTime(rec.date, time);
+  if (at <= rec.checkIn) throw new ApiError(400, `Check-out must be after the check-in at ${timeText(rec.checkIn)}`);
+  if (at > new Date()) throw new ApiError(400, 'This time has not come yet');
+  const user = await User.findById(rec.user);
+  if (!user) throw new ApiError(404, 'Employee not found');
+  const before = snapshot(rec);
+  // Breaks end with the day at the latest.
+  rec.breaks = rec.breaks.filter((b) => b.start < at);
+  rec.breaks.forEach((b) => { if (!b.end || b.end > at) b.end = at; });
+  rec.checkOut = at;
+  computeAttendance(rec, user.schedule);
+  rec.corrections.push({ by: req.user._id, reason: 'Forgot to check out', before, after: snapshot(rec) });
+  await rec.save();
+  const day = rec.date === dateKey() ? '' : ` on ${dayText(rec.date)}`;
+  logActivity(req, 'check-out', 'attendance', rec._id, `${req.user.name} checked out ${user.name}${day} at ${timeText(at)} · worked ${durationText(rec.workedMinutes)}`);
+  notify(user._id, { type: 'attendance', title: 'You were checked out', message: `${req.user.name} set your check-out${day} to ${timeText(at)}, because it was missing.`, link: '/attendance' });
+  notifyAdmins({ by: [req.user._id, user._id], type: 'attendance', title: 'Check-out', message: `${req.user.name} checked out ${user.name}${day} at ${timeText(at)}`, link: '/attendance' });
+  emitChange('attendance');
+  res.json({ message: 'Checked out' });
 });
 
 router.put('/:id', allow('admin'), async (req, res) => {

@@ -184,7 +184,7 @@ export function EmployeeFormModal({ user, onClose, onSaved }) {
         {form.role !== 'admin' && (
           <label className="flex items-center gap-2.5 text-[14px] font-semibold sm:col-span-2">
             <input type="checkbox" checked={!!form.canSetTimes} onChange={(e) => setForm((f) => ({ ...f, canSetTimes: e.target.checked }))} className="size-4" />
-            Can set half days and one-day times for everyone
+            Can set half days and check out people who forgot
           </label>
         )}
         {form.role !== 'admin' && (

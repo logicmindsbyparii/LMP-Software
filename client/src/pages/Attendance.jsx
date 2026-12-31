@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays, Clock, History, Pencil, Plus, Radio, Timer, UserCheck, UserX, Zap } from 'lucide-react';
+import { CalendarDays, Clock, History, LogOut, Pencil, Plus, Radio, Timer, UserCheck, UserX, Zap } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api, errMsg } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -8,6 +8,7 @@ import { useDepartments, useDirectory, userOptions } from '../hooks/useLookups';
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, Field, Input, Modal, PageHeader, PageLoader, Table, Select, StatCard, StatGrid, StatusBadge, Tabs, Textarea, UserCell, cx } from '../components/ui';
 import CheckInPanel from '../components/CheckInPanel';
 import AttendanceCalendar from '../components/AttendanceCalendar';
+import CheckOutModal from '../components/CheckOutModal';
 import DayShiftModal from '../components/DayShiftModal';
 import { dateKey, fmtDate, fmtDateTime, fmtHHMM, fmtMinutes, fmtTime, monthKey, fmtLate } from '../lib/format';
 import { STATUS_LABEL } from '../lib/constants';
@@ -44,6 +45,7 @@ export default function Attendance() {
 function MyAttendance() {
   const { user, isStaff } = useAuth();
   const [changing, setChanging] = useState(false);
+  const [closing, setClosing] = useState(false); // checking out someone who forgot
   const [month, setMonth] = useState(monthKey());
   const { data, loading } = useApi('/attendance/calendar', { params: { month }, topics: ['attendance', 'leaves', 'calendar'] });
   const s = data?.summary || {};
@@ -52,8 +54,10 @@ function MyAttendance() {
   return (
     <div className="space-y-6">
       {!isStaff && user.canSetTimes && (
-        <div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" icon={LogOut} onClick={() => setClosing(true)}>Check out someone</Button>
           <Button variant="secondary" icon={Timer} onClick={() => setChanging(true)}>Half day / change time</Button>
+          <CheckOutModal open={closing} onClose={() => setClosing(false)} />
           <DayShiftModal open={changing} everyone onClose={() => setChanging(false)} />
         </div>
       )}
@@ -184,6 +188,7 @@ function LiveBoard() {
   const { data: depts } = useDepartments();
   const { data, loading, error, reload } = useApi('/attendance/live', { params: { department: department || undefined }, topics: ['attendance', 'users', 'leaves'] });
   const [filter, setFilter] = useState('all');
+  const [closing, setClosing] = useState(false); // checking out someone who forgot
   const [changing, setChanging] = useState(null); // {} or { user } while the one-day time window is open
 
   if (loading && !data) return <PageLoader />;
@@ -213,6 +218,7 @@ function LiveBoard() {
         <div className="flex flex-wrap items-center gap-3 px-5 py-4">
           <h2 className="flex items-center gap-2.5 text-[17px] font-bold tracking-[-0.025em]"><Radio className="size-[18px] text-emerald-600" /> {fmtDate(data.date, 'EEEE, dd MMMM')}</h2>
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            {mayChange && <Button variant="secondary" icon={LogOut} onClick={() => setClosing(true)}>Check out someone</Button>}
             {mayChange && <Button variant="secondary" icon={Timer} onClick={() => setChanging({})}>Half day / change time</Button>}
             <Select value={filter} onChange={(e) => setFilter(e.target.value)} className="w-44" options={[{ value: 'all', label: `Everyone (${rows.length})` }, { value: 'working', label: `Working (${groups.working.length})` }, { value: 'out', label: `Checked out (${groups.out.length})` }, { value: 'missing', label: `Not in (${groups.missing.length})` }, { value: 'off', label: `Off / leave (${groups.off.length})` }]} />
             {isAdmin && <Select value={department} onChange={(e) => setDepartment(e.target.value)} className="w-44" placeholder="All departments" options={depts.map((d) => ({ value: d._id, label: d.name }))} />}
@@ -246,6 +252,7 @@ function LiveBoard() {
           {!groups[filter].length && <EmptyState compact title="No one in this group" />}
         </div>
       </Card>
+      {mayChange && <CheckOutModal open={closing} onClose={() => setClosing(false)} onSaved={() => reload(true)} />}
       {mayChange && <DayShiftModal open={!!changing} userId={changing?.user} onClose={() => setChanging(null)} onSaved={() => reload(true)} />}
     </div>
   );
