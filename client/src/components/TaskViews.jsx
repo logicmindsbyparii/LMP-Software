@@ -124,6 +124,9 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
   );
 }
 
+/** Employees who assign tasks approve their own team's work, but not their own tasks. */
+export const canApprove = (user, task) => !!user?.canAssign && !!user.department && task.assignee?._id !== user._id && (task.assignee?.department?._id || task.assignee?.department) === user.department._id;
+
 /** Task detail drawer – status updates, hours, files and comments. */
 export function TaskDrawer({ taskId, onClose, onChanged }) {
   const { user, isStaff } = useAuth();
@@ -188,7 +191,8 @@ export function TaskDrawer({ taskId, onClose, onChanged }) {
 
   const isAssignee = task && user && task.assignee?._id === user._id;
   const isMine = task && task.assignedBy?._id === user._id && task.status !== 'Completed'; // added by them, for themselves or a teammate
-  const statusOptions = isStaff ? TASK_STATUSES : [...new Set([task?.status, ...EMPLOYEE_TASK_STATUSES])].filter(Boolean);
+  const approves = !isStaff && !!task && canApprove(user, task); // checks a teammate's work
+  const statusOptions = isStaff || approves ? TASK_STATUSES : [...new Set([task?.status, ...EMPLOYEE_TASK_STATUSES])].filter(Boolean);
   const due = task ? dueInfo(task.deadline, task.status) : null;
 
   return (
@@ -209,8 +213,16 @@ export function TaskDrawer({ taskId, onClose, onChanged }) {
                 </>
               )}
             </>
-          ) : isMine ? (
-            <Button variant="secondary" icon={Pencil} onClick={() => setEditing(true)}>Edit</Button>
+          ) : isMine || (approves && task.status === 'Under Review') ? (
+            <>
+              {isMine && <Button variant="secondary" icon={Pencil} onClick={() => setEditing(true)}>Edit</Button>}
+              {approves && task.status === 'Under Review' && (
+                <>
+                  <Button variant="secondary" onClick={() => update({ status: 'In Progress' }, 'Sent back to In Progress')}>Request changes</Button>
+                  <Button variant="success" onClick={() => update({ status: 'Completed' }, 'Marked completed')}>Approve & complete</Button>
+                </>
+              )}
+            </>
           ) : null
         }
       >
@@ -240,17 +252,17 @@ export function TaskDrawer({ taskId, onClose, onChanged }) {
               <KeyValue label="Completed">{task.completedAt ? fmtDateTime(task.completedAt) : null}</KeyValue>
             </dl>
 
-            {(isAssignee || isStaff) && (
+            {(isAssignee || isStaff || approves) && (
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Status" hint={!isStaff ? 'Move to "Under Review" when you are done – your team leader marks it Completed.' : undefined}>
-                  <Select value={task.status} disabled={busy || (!isStaff && task.status === 'Completed')} onChange={(e) => update({ status: e.target.value }, 'Status updated')} options={statusOptions} />
+                <Field label="Status" hint={!isStaff && !approves ? 'Move to "Under Review" when you are done – your team leader marks it Completed.' : undefined}>
+                  <Select value={task.status} disabled={busy || (!isStaff && !approves && task.status === 'Completed')} onChange={(e) => update({ status: e.target.value }, 'Status updated')} options={statusOptions} />
                 </Field>
-                <Field label="Actual hours spent">
+                {!approves && <Field label="Actual hours spent">
                   <div className="flex gap-2">
                     <Input type="number" min="0" step="0.5" value={hours} onChange={(e) => setHours(e.target.value)} />
                     <Button variant="secondary" disabled={busy || Number(hours) === task.actualHours} onClick={() => update({ actualHours: Number(hours) || 0 }, 'Hours saved')}>Save</Button>
                   </div>
-                </Field>
+                </Field>}
               </div>
             )}
 

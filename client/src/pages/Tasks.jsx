@@ -7,7 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { useApi } from '../hooks/useApi';
 import { useDirectory, useProjectList, userOptions } from '../hooks/useLookups';
 import { Avatar, Badge, Button, Card, EmptyState, ErrorState, PageHeader, PageLoader, Table, SearchInput, Segmented, Select, StatusBadge, cx } from '../components/ui';
-import { TaskCard, TaskDrawer, TaskFormModal } from '../components/TaskViews';
+import { TaskCard, TaskDrawer, TaskFormModal, canApprove } from '../components/TaskViews';
 import { EMPLOYEE_TASK_STATUSES, TASK_PRIORITIES, TASK_STATUSES, TASK_TYPES } from '../lib/constants';
 import { dueInfo, fmtDate } from '../lib/format';
 
@@ -16,6 +16,7 @@ const BOARD_ORDER = ['Assigned', 'Not Started', 'In Progress', 'Under Review', '
 
 export default function Tasks() {
   const { isStaff, user } = useAuth();
+  const team = isStaff || !!user.canAssign; // sees other people's tasks
   const [params, setParams] = useSearchParams();
   const [view, setView] = useState(() => localStorage.getItem('tasks_view') || 'board');
   const [q, setQ] = useState('');
@@ -56,7 +57,7 @@ export default function Tasks() {
 
   const moveTask = async (task, status) => {
     if (task.status === status) return;
-    if (!isStaff && !EMPLOYEE_TASK_STATUSES.includes(status)) return toast.error('Move it to "Under Review" – your team leader will mark it Completed.');
+    if (!isStaff && !canApprove(user, task) && !EMPLOYEE_TASK_STATUSES.includes(status)) return toast.error('Move it to "Under Review" – your team leader will mark it Completed.');
     const prev = data;
     setData((list) => list.map((t) => (t._id === task._id ? { ...t, status } : t)));
     try {
@@ -74,8 +75,8 @@ export default function Tasks() {
   return (
     <div>
       <PageHeader
-        title={isStaff ? 'Tasks' : 'My tasks'}
-        subtitle={isStaff ? 'Assign, track and review work across the team' : 'Your work, and the tasks you gave to teammates'}
+        title={team ? 'Tasks' : 'My tasks'}
+        subtitle={team ? 'Assign, track and review work across the team' : 'All your work, in one place'}
         actions={
           <>
             <Segmented value={view} onChange={changeView} options={[{ value: 'board', label: 'Board', icon: Columns3 }, { value: 'list', label: 'List', icon: List }]} />
@@ -88,7 +89,7 @@ export default function Tasks() {
         <div className="flex flex-wrap items-center gap-2">
           <SearchInput value={q} onChange={setQ} placeholder="Search tasks…" className="w-full sm:w-64" />
           <Select value={filters.status} onChange={(e) => setFilter('status', e.target.value)} className="w-40 max-sm:w-[calc(50%-4px)]" placeholder="All statuses" options={TASK_STATUSES} />
-          {isStaff && <Select value={filters.assignee} onChange={(e) => setFilter('assignee', e.target.value)} className="w-44 max-sm:w-[calc(50%-4px)]" placeholder="All employees" options={userOptions(users, { department: user.role === 'manager' ? user.department?._id : undefined })} />}
+          {team && <Select value={filters.assignee} onChange={(e) => setFilter('assignee', e.target.value)} className="w-44 max-sm:w-[calc(50%-4px)]" placeholder="All employees" options={userOptions(users, { department: user.role !== 'admin' ? user.department?._id : undefined })} />}
           <Select value={filters.project} onChange={(e) => setFilter('project', e.target.value)} className="w-44 max-sm:w-[calc(50%-4px)]" placeholder="All projects" options={projects.map((p) => ({ value: p._id, label: p.name }))} />
           <Select value={filters.priority} onChange={(e) => setFilter('priority', e.target.value)} className="w-36 max-sm:w-[calc(50%-4px)]" placeholder="Any priority" options={TASK_PRIORITIES} />
           <Select value={filters.type} onChange={(e) => setFilter('type', e.target.value)} className="w-36 max-sm:w-[calc(50%-4px)]" placeholder="Any type" options={TASK_TYPES} />

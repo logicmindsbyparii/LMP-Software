@@ -29,7 +29,10 @@ export async function taskScope(user) {
     const team = await User.find({ department: deptId(user) }).distinct('_id');
     return { $or: [{ department: deptId(user) }, { assignee: { $in: team } }, { assignedBy: user._id }] };
   }
-  return { $or: [{ assignee: user._id }, { assignedBy: user._id }] };
+  const mine = [{ assignee: user._id }, { assignedBy: user._id }];
+  // Employees who assign tasks also follow their team's work.
+  if (user.canAssign && deptId(user)) mine.push({ assignee: { $in: await User.find({ department: deptId(user), role: { $ne: 'admin' } }).distinct('_id') } });
+  return { $or: mine };
 }
 
 async function loadVisible(req, id) {
@@ -48,9 +51,9 @@ async function assertAssignable(req, assigneeId) {
   return assignee;
 }
 
-/** Admins and the team leaders of someone's department. */
+/** Admins, team leaders and employees who assign tasks in someone's department: the people who can approve work. */
 async function leadersOf(user) {
-  const leaders = deptId(user) ? await User.find({ role: 'manager', status: 'active', department: deptId(user) }).distinct('_id') : [];
+  const leaders = deptId(user) ? await User.find({ $or: [{ role: 'manager' }, { canAssign: true }], status: 'active', department: deptId(user), _id: { $ne: user._id } }).distinct('_id') : [];
   return [...(await adminIds()), ...leaders];
 }
 
@@ -126,10 +129,13 @@ router.put('/:id', async (req, res) => {
   } else {
     // The person doing the task moves it through the work states and logs hours.
     const doing = before.assignee === String(req.user._id);
-    if (!doing && ((req.body.status !== undefined && req.body.status !== task.status) || (req.body.actualHours !== undefined && req.body.actualHours !== task.actualHours))) {
+    // Someone who assigns tasks approves their team's work, but not their own.
+    const approves = !doing && req.user.canAssign && deptId(req.user) && deptId((await User.findById(task.assignee)) || {}) === deptId(req.user);
+    if (!doing && ((!approves && req.body.status !== undefined && req.body.status !== task.status) || (req.body.actualHours !== undefined && req.body.actualHours !== task.actualHours))) {
       throw new ApiError(403, 'Only the person doing this task can change its status or hours');
     }
-    if (req.body.status !== undefined && req.body.status !== task.status) {
+    if (approves && req.body.status !== undefined) task.status = req.body.status;
+    else if (req.body.status !== undefined && req.body.status !== task.status) {
       if (task.status === 'Completed') throw new ApiError(403, 'This task is completed. Ask your team leader to reopen it.');
       if (!EMPLOYEE_STATUSES.includes(req.body.status) && req.body.status !== task.status) {
         throw new ApiError(403, 'Submit the task for review – your team leader will mark it Completed');
@@ -144,7 +150,7 @@ router.put('/:id', async (req, res) => {
       for (const k of OWN_FIELDS) if (req.body[k] !== undefined) task[k] = req.body[k] === '' ? undefined : req.body[k];
     }
     if (req.body.actualHours !== undefined) task.actualHours = req.body.actualHours;
-    if (Array.isArray(req.body.attachments)) task.attachments = req.body.attachments;
+    if (Array.isArray(req.body.attachments) && (doing || String(task.assignedBy) === String(req.user._id))) task.attachments = req.body.attachments;
   }
   if (!TASK_STATUSES.includes(task.status)) throw new ApiError(400, 'Invalid status');
   if (task.status === 'Completed' && before.status !== 'Completed') task.completedAt = new Date();
