@@ -11,7 +11,7 @@ import { Avatar, cx, EmptyState, Spinner } from './ui';
 import { Logo, LogoMark, LogoTile } from './Brand';
 import { PushBanner } from './PushSettings';
 import CommandPalette from './CommandPalette';
-import { ago } from '../lib/format';
+import { ago, readable } from '../lib/format';
 
 function navFor({ isAdmin, isStaff, deptCode }) {
   return [
@@ -174,7 +174,7 @@ function NotificationBell() {
                       <span className="truncate text-[13.5px] font-bold text-ink">{n.title}</span>
                       {!n.read && <span className="diamond size-1.5 bg-brand-500" />}
                     </div>
-                    {n.message && <p className="mt-0.5 line-clamp-2 text-[12.5px] text-muted">{n.message}</p>}
+                    {n.message && <p className="mt-0.5 line-clamp-2 text-[12.5px] text-muted">{readable(n.message)}</p>}
                     <p className="mt-1 text-[12px] text-muted">{ago(n.createdAt)}</p>
                   </div>
                 </button>

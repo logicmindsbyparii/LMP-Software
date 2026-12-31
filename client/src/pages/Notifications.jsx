@@ -6,7 +6,7 @@ import { api } from '../api/client';
 import { useRealtime } from '../context/RealtimeContext';
 import { useApi } from '../hooks/useApi';
 import { Button, Card, EmptyState, IconButton, PageHeader, PageLoader, cx } from '../components/ui';
-import { ago, fmtDate, fmtDateTime } from '../lib/format';
+import { ago, fmtDate, fmtDateTime, readable } from '../lib/format';
 import { useEffect } from 'react';
 
 /** Newest first, split under Today / Yesterday / date headings. */
@@ -60,7 +60,7 @@ export default function Notifications() {
                       <NotifIcon type={n.type} read={n.read} />
                       <button onClick={() => open(n)} className="min-w-0 flex-1 text-left">
                         <span className="flex items-center gap-2 text-[14px] font-bold text-ink">{n.title}{!n.read && <span className="diamond size-[7px] bg-brand-500" title="Unread" />}</span>
-                        {n.message && <span className="mt-0.5 block text-[13.5px] text-gray-600">{n.message}</span>}
+                        {n.message && <span className="mt-0.5 block text-[13.5px] text-gray-600">{readable(n.message)}</span>}
                         <span className="mt-1 block text-[12.5px] text-muted" title={fmtDateTime(n.createdAt)}>{ago(n.createdAt)}</span>
                       </button>
                       <IconButton icon={Trash2} label="Delete" className="hover:text-red-600 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100" onClick={() => remove(n)} />

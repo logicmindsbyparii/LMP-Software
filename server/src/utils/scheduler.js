@@ -1,3 +1,4 @@
+import { dayText, timeText } from './text.js';
 import { env } from '../config/env.js';
 import { Task, User, Attendance, Leave, DailyReport } from '../models/index.js';
 import { notify } from './activity.js';
@@ -11,14 +12,14 @@ async function taskReminders() {
 
   const dueSoon = await Task.find({ status: { $ne: 'Completed' }, deadline: { $gt: now, $lte: soon }, 'reminders.dueSoon': { $ne: true } });
   for (const t of dueSoon) {
-    await notify(t.assignee, { type: 'task-due', title: 'Deadline approaching', message: `"${t.title}" is due ${t.deadline.toLocaleString()}`, link: `/tasks?open=${t._id}` });
+    await notify(t.assignee, { type: 'task-due', title: 'Deadline approaching', message: `"${t.title}" is due ${dayText(t.deadline)}, ${timeText(t.deadline)}`, link: `/tasks?open=${t._id}` });
     t.reminders = { ...t.reminders, dueSoon: true };
     await t.save();
   }
 
   const overdue = await Task.find({ status: { $ne: 'Completed' }, deadline: { $lte: now }, 'reminders.overdue': { $ne: true } });
   for (const t of overdue) {
-    await notify([t.assignee, t.assignedBy], { type: 'task-overdue', title: 'Task overdue', message: `"${t.title}" passed its deadline (${t.deadline.toLocaleString()})`, link: `/tasks?open=${t._id}` });
+    await notify([t.assignee, t.assignedBy], { type: 'task-overdue', title: 'Task overdue', message: `"${t.title}" passed its deadline (${dayText(t.deadline)}, ${timeText(t.deadline)})`, link: `/tasks?open=${t._id}` });
     if (['Not Started', 'Assigned', 'In Progress'].includes(t.status)) t.status = 'Delayed';
     t.reminders = { ...t.reminders, overdue: true };
     await t.save();

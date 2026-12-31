@@ -55,7 +55,7 @@ export default function Leaves() {
                   <tr key={l._id}>
                     <td><UserCell user={l.user} sub={`requested ${ago(l.createdAt)}`} /></td>
                     <td className="capitalize">{l.type.replace(/-/g, ' ')}</td>
-                    <td className="whitespace-nowrap">{fmtDate(l.from, 'dd MMM')} → {fmtDate(l.to, 'dd MMM yyyy')}</td>
+                    <td className="whitespace-nowrap">{fmtDate(l.from, 'd MMM yyyy')}{l.to !== l.from && ` to ${fmtDate(l.to, 'd MMM yyyy')}`}</td>
                     <td className="text-right tabular">{days(l)}</td>
                     <td className="max-w-[280px]"><p className="line-clamp-2 text-[12.5px] text-gray-700">{l.reason}</p>{l.reviewNote && <p className="mt-0.5 text-[12px] text-muted">Note: {l.reviewNote}</p>}</td>
                     <td><StatusBadge status={l.status} />{l.reviewedBy && <div className="mt-0.5 text-[12px] text-muted">by {l.reviewedBy.name}</div>}</td>
@@ -138,6 +138,11 @@ function RequestModal({ open, onClose }) {
         <Field label="Leave type" className="sm:col-span-2"><Select value={form.type} onChange={set('type')} options={LEAVE_TYPES.map((t) => ({ value: t, label: t.replace(/-/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) }))} /></Field>
         <Field label="From" required><Input type="date" value={form.from} onChange={set('from')} required /></Field>
         <Field label="To" required><Input type="date" value={form.to} min={form.from} onChange={set('to')} required /></Field>
+        {form.from && form.to && form.to >= form.from && (
+          <p className="well px-4 py-3 text-[14px] font-semibold sm:col-span-2">
+            {fmtDate(form.from, 'd MMMM yyyy')}{form.to !== form.from && ` to ${fmtDate(form.to, 'd MMMM yyyy')}`}: {days(form)} day{days(form) === 1 ? '' : 's'}
+          </p>
+        )}
         <Field label="Reason" required className="sm:col-span-2"><Textarea rows={3} value={form.reason} onChange={set('reason')} required /></Field>
       </form>
     </Modal>

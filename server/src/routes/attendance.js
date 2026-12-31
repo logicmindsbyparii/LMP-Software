@@ -1,3 +1,4 @@
+import { dayText, durationText, timeText } from '../utils/text.js';
 import { Router } from 'express';
 import { Attendance, Leave, User, ATTENDANCE_STATUSES } from '../models/index.js';
 import { ApiError } from '../middleware/error.js';
@@ -6,12 +7,11 @@ import { adminIds, logActivity, notify } from '../utils/activity.js';
 import { emitChange } from '../utils/realtime.js';
 import { buildAttendance, computeAttendance, holidayKeys, liveState, liveWorkedMinutes } from '../utils/attendance.js';
 import { assertCanSeeUser, scopedUsers, userScope } from '../utils/access.js';
-import { currentMonth, dateKey, dayOfWeek, hhmm, isDateKey, isMonth, monthRange, toMinutes, minutesOfDay } from '../utils/time.js';
+import { currentMonth, dateKey, dayOfWeek, isDateKey, isMonth, monthRange, toMinutes, minutesOfDay } from '../utils/time.js';
 import { env } from '../config/env.js';
 
 const router = Router();
 
-const time12 = (d) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 const todayRecord = (userId) => Attendance.findOne({ user: userId, date: dateKey() });
 
 async function respondToday(req, res) {
@@ -33,8 +33,8 @@ router.post('/check-in', async (req, res) => {
   if (rec.status === 'absent') rec.status = 'present';
   computeAttendance(rec, req.user.schedule);
   await rec.save();
-  logActivity(req, 'check-in', 'attendance', rec._id, `${req.user.name} checked in at ${hhmm(rec.checkIn)}${rec.status === 'late' ? ` (late by ${rec.lateMinutes} min)` : ''}`);
-  notify((await adminIds()).filter((id) => String(id) !== String(req.user._id)), { by: req.user._id, type: 'attendance', title: 'Check-in', message: `${req.user.name} checked in at ${time12(rec.checkIn)}${rec.status === 'late' ? `, ${rec.lateMinutes} min late` : ''}`, link: '/attendance' });
+  logActivity(req, 'check-in', 'attendance', rec._id, `${req.user.name} checked in at ${timeText(rec.checkIn)}${rec.status === 'late' ? ` (late by ${durationText(rec.lateMinutes)})` : ''}`);
+  notify((await adminIds()).filter((id) => String(id) !== String(req.user._id)), { by: req.user._id, type: 'attendance', title: 'Check-in', message: `${req.user.name} checked in at ${timeText(rec.checkIn)}${rec.status === 'late' ? `, ${durationText(rec.lateMinutes)} late` : ''}`, link: '/attendance' });
   emitChange('attendance');
   return respondToday(req, res);
 });
@@ -48,7 +48,7 @@ router.post('/check-out', async (req, res) => {
   rec.checkOut = now;
   computeAttendance(rec, req.user.schedule);
   await rec.save();
-  logActivity(req, 'check-out', 'attendance', rec._id, `${req.user.name} checked out at ${hhmm(now)} · worked ${Math.floor(rec.workedMinutes / 60)}h ${rec.workedMinutes % 60}m`);
+  logActivity(req, 'check-out', 'attendance', rec._id, `${req.user.name} checked out at ${timeText(now)} · worked ${Math.floor(rec.workedMinutes / 60)}h ${rec.workedMinutes % 60}m`);
   emitChange('attendance');
   return respondToday(req, res);
 });
@@ -159,8 +159,8 @@ async function applyCorrection(req, rec, user) {
   computeAttendance(rec, user.schedule);
   rec.corrections.push({ by: req.user._id, reason, before, after: snapshot(rec) });
   await rec.save();
-  logActivity(req, 'correct', 'attendance', rec._id, `Corrected attendance of ${user.name} for ${rec.date}: ${reason}`, { before, after: snapshot(rec) });
-  notify(user._id, { type: 'attendance', title: 'Attendance record updated', message: `Your attendance for ${rec.date} was corrected by ${req.user.name}. Reason: ${reason}`, link: '/attendance' });
+  logActivity(req, 'correct', 'attendance', rec._id, `Corrected attendance of ${user.name} for ${dayText(rec.date)}: ${reason}`, { before, after: snapshot(rec) });
+  notify(user._id, { type: 'attendance', title: 'Attendance record updated', message: `Your attendance for ${dayText(rec.date)} was corrected by ${req.user.name}. Reason: ${reason}`, link: '/attendance' });
   emitChange('attendance');
   return rec;
 }

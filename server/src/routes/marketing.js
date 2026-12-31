@@ -1,3 +1,4 @@
+import { readable } from '../utils/text.js';
 import { Router } from 'express';
 import { MarketingClient } from '../models/index.js';
 import { ApiError } from '../middleware/error.js';
@@ -91,8 +92,8 @@ router.post('/clients/:id/content', async (req, res) => {
   c.content.push(pick(req.body, ITEM_FIELDS));
   await c.save();
   const item = c.content[c.content.length - 1];
-  logActivity(req, 'create', 'marketing-content', c._id, `Planned ${item.type} "${item.title}" for ${c.clientName} on ${item.date}`);
-  if (item.assignee && String(item.assignee) !== String(req.user._id)) notify(item.assignee, { type: 'task-assigned', title: 'New creative assigned', message: `${item.type} "${item.title}" for ${c.clientName} · ${item.date}`, link: '/marketing' });
+  logActivity(req, 'create', 'marketing-content', c._id, `Planned ${item.type} "${item.title}" for ${c.clientName} on ${readable(item.date)}`);
+  if (item.assignee && String(item.assignee) !== String(req.user._id)) notify(item.assignee, { type: 'task-assigned', title: 'New creative assigned', message: `${item.type} "${item.title}" for ${c.clientName} · ${readable(item.date)}`, link: '/marketing' });
   emitChange('marketing');
   respond(res, c, req.query.month, 201);
 });

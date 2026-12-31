@@ -1,3 +1,4 @@
+import { periodText } from '../utils/text.js';
 import { Router } from 'express';
 import { Leave, User } from '../models/index.js';
 import { ApiError } from '../middleware/error.js';
@@ -26,11 +27,11 @@ router.post('/', async (req, res) => {
   const overlap = await Leave.exists({ user: req.user._id, status: { $in: ['pending', 'approved'] }, from: { $lte: to }, to: { $gte: from } });
   if (overlap) throw new ApiError(400, 'You already have a leave request covering these dates');
   const leave = await Leave.create({ user: req.user._id, department: req.user.department?._id, type, from, to, reason });
-  logActivity(req, 'create', 'leave', leave._id, `${req.user.name} requested ${type || 'casual'} leave ${from} → ${to}`);
+  logActivity(req, 'create', 'leave', leave._id, `${req.user.name} requested ${type || 'casual'} leave ${periodText(from, to)}`);
   const managers = await User.find({ role: 'manager', department: req.user.department?._id, status: 'active' }).distinct('_id');
   notify([...(await adminIds()), ...managers].filter((id) => String(id) !== String(req.user._id)), {
     by: req.user._id,
-    type: 'leave', title: 'New leave request', message: `${req.user.name}: ${from} → ${to} (${type || 'casual'})`, link: '/leaves',
+    type: 'leave', title: 'New leave request', message: `${req.user.name}: ${periodText(from, to)} (${type || 'casual'})`, link: '/leaves',
   });
   emitChange('leaves', 'calendar');
   res.status(201).json(await populate(Leave.findById(leave._id)));
@@ -47,8 +48,8 @@ router.put('/:id/review', allow('admin', 'manager'), async (req, res) => {
   }
   Object.assign(leave, { status, reviewNote, reviewedBy: req.user._id, reviewedAt: new Date() });
   await leave.save();
-  logActivity(req, 'review', 'leave', leave._id, `${status === 'approved' ? 'Approved' : 'Rejected'} leave ${leave.from} → ${leave.to}`);
-  notify(leave.user, { type: 'leave', title: `Leave ${status}`, message: `Your leave ${leave.from} → ${leave.to} was ${status} by ${req.user.name}${reviewNote ? `: ${reviewNote}` : ''}`, link: '/leaves' });
+  logActivity(req, 'review', 'leave', leave._id, `${status === 'approved' ? 'Approved' : 'Rejected'} leave ${periodText(leave.from, leave.to)}`);
+  notify(leave.user, { type: 'leave', title: `Leave ${status}`, message: `Your leave ${periodText(leave.from, leave.to)} was ${status} by ${req.user.name}${reviewNote ? `: ${reviewNote}` : ''}`, link: '/leaves' });
   emitChange('leaves', 'calendar', 'attendance');
   res.json(await populate(Leave.findById(leave._id)));
 });
@@ -60,7 +61,7 @@ router.delete('/:id', async (req, res) => {
   if (!isAdmin(req.user) && !(own && leave.status === 'pending')) throw new ApiError(403, 'Only pending requests can be cancelled');
   leave.status = 'cancelled';
   await leave.save();
-  logActivity(req, 'cancel', 'leave', leave._id, `Cancelled leave ${leave.from} → ${leave.to}`);
+  logActivity(req, 'cancel', 'leave', leave._id, `Cancelled leave ${periodText(leave.from, leave.to)}`);
   emitChange('leaves', 'calendar', 'attendance');
   res.json({ message: 'Leave cancelled' });
 });

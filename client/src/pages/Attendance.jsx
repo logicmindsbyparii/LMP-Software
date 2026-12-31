@@ -8,7 +8,7 @@ import { useDepartments, useDirectory, userOptions } from '../hooks/useLookups';
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, Field, Input, Modal, PageHeader, PageLoader, Table, Select, StatCard, StatGrid, StatusBadge, Tabs, Textarea, UserCell, cx } from '../components/ui';
 import CheckInPanel from '../components/CheckInPanel';
 import AttendanceCalendar from '../components/AttendanceCalendar';
-import { dateKey, fmtDate, fmtDateTime, fmtHHMM, fmtMinutes, fmtTime, monthKey } from '../lib/format';
+import { dateKey, fmtDate, fmtDateTime, fmtHHMM, fmtMinutes, fmtTime, monthKey, fmtLate } from '../lib/format';
 import { STATUS_LABEL } from '../lib/constants';
 
 export default function Attendance() {
@@ -97,8 +97,8 @@ function HistoryTable({ rows, showUser, onEdit }) {
               <td className="whitespace-nowrap text-muted">{fmtHHMM(r.expectedIn)} – {fmtHHMM(r.expectedOut)}</td>
               <td className="whitespace-nowrap tabular">{fmtTime(r.checkIn)}</td>
               <td className="whitespace-nowrap tabular">{r.checkOut ? fmtTime(r.checkOut) : r.checkIn ? (r.date === dateKey() ? <Badge tone="green">Working</Badge> : <Badge tone="red">Missing</Badge>) : '—'}</td>
-              <td className={cx('text-right tabular', r.lateMinutes > 10 && 'font-bold text-amber-700')}>{r.lateMinutes ? `${r.lateMinutes}m` : '—'}</td>
-              <td className={cx('text-right tabular', r.earlyMinutes > 0 && 'text-orange-700')}>{r.earlyMinutes ? `${r.earlyMinutes}m` : '—'}</td>
+              <td className={cx('text-right tabular', r.lateMinutes > 10 && 'font-bold text-amber-700')}>{r.lateMinutes ? fmtLate(r.lateMinutes) : '—'}</td>
+              <td className={cx('text-right tabular', r.earlyMinutes > 0 && 'text-orange-700')}>{r.earlyMinutes ? fmtLate(r.earlyMinutes) : '—'}</td>
               <td className="text-right whitespace-nowrap text-muted tabular">{r.breakMinutes ? fmtMinutes(r.breakMinutes) : '—'}</td>
               <td className="text-right font-bold whitespace-nowrap tabular">{r.workedMinutes ? fmtMinutes(r.workedMinutes) : '—'}</td>
               <td className="text-right whitespace-nowrap tabular">{r.overtimeMinutes ? <span className="text-violet-700">{fmtMinutes(r.overtimeMinutes)}</span> : '—'}</td>
@@ -219,7 +219,7 @@ function LiveBoard() {
                   <td className="whitespace-nowrap tabular">{r.record?.checkIn ? fmtTime(r.record.checkIn) : '—'}</td>
                   <td className="whitespace-nowrap text-muted tabular">{fmtHHMM(r.schedule?.end)}</td>
                   <td className="whitespace-nowrap tabular">{r.record?.checkOut ? fmtTime(r.record.checkOut) : '—'}</td>
-                  <td className={cx('text-right tabular', r.record?.status === 'late' && 'font-bold text-amber-700')}>{r.record?.lateMinutes ? `${r.record.lateMinutes}m` : '—'}</td>
+                  <td className={cx('text-right tabular', r.record?.status === 'late' && 'font-bold text-amber-700')}>{r.record?.lateMinutes ? fmtLate(r.record.lateMinutes) : '—'}</td>
                   <td className="text-right text-muted tabular">{r.record?.breaks?.length ? `${r.record.breaks.length}×` : '—'}</td>
                   <td className="text-right font-bold whitespace-nowrap tabular">{r.workedMinutes ? fmtMinutes(r.workedMinutes) : '—'}</td>
                 </tr>
@@ -357,7 +357,7 @@ function EmployeeCalendar() {
           {[
             ['Attendance', `${s.attendanceRate ?? 0}%`], ['Working days', s.workingDays ?? 0], ['Present', s.present ?? 0], ['Late', s.late ?? 0],
             ['Half days', s.halfDay ?? 0], ['Absent', s.absent ?? 0], ['Leave', s.leave ?? 0], ['Holidays', s.holiday ?? 0],
-            ['Hours', fmtMinutes(s.workedMinutes)], ['Overtime', fmtMinutes(s.overtimeMinutes)], ['Late minutes', s.lateMinutes ?? 0], ['Missing check-outs', s.missingCheckout ?? 0],
+            ['Hours', fmtMinutes(s.workedMinutes)], ['Overtime', fmtMinutes(s.overtimeMinutes)], ['Late time', fmtLate(s.lateMinutes)], ['Missing check-outs', s.missingCheckout ?? 0],
           ].map(([k, v]) => (
             <div key={k} className="well px-3.5 py-3">
               <dt className="text-[12px] font-semibold text-muted">{k}</dt>

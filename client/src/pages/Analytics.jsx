@@ -11,7 +11,7 @@ import { PROJECT_STATUSES, SERIES } from '../lib/constants';
 
 // Meaningful, fixed colours per measure (from the validated categorical palette).
 const SERIES_COLOR = { present: SERIES[0], late: SERIES[1], absent: SERIES[7], leave: SERIES[6], worked: SERIES[0], expected: '#9aa1b1', completed: SERIES[5], inProgress: SERIES[0], pending: SERIES[3], overdue: SERIES[7], score: SERIES[0], completion: SERIES[5], attendance: SERIES[0], progress: SERIES[0] };
-import { dateKey, fmtDateTime, keyToDate, monthKey } from '../lib/format';
+import { dateKey, fmtDateTime, fmtLate, keyToDate, monthKey, readable } from '../lib/format';
 
 const REPORTS = [
   { key: 'attendance-daily', title: 'Daily attendance', icon: CalendarCheck, params: ['date'] },
@@ -107,7 +107,7 @@ export default function Analytics() {
               <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3.5">
                 <div className="min-w-0">
                   <h2 className="text-[20px] font-bold tracking-[-0.03em]">{data.title}</h2>
-                  <p className="text-[12px] text-muted">{type === 'attendance-monthly' ? keyToDate(`${f.month}-01`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : data.subtitle} · {data.rows.length} rows · generated {fmtDateTime(data.generatedAt)}</p>
+                  <p className="text-[12px] text-muted">{type === 'attendance-monthly' ? keyToDate(`${f.month}-01`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : readable(data.subtitle)} · {data.rows.length} rows · generated {fmtDateTime(data.generatedAt)}</p>
                 </div>
                 {data.chart && <div className="ml-auto"><Segmented size="sm" value={view} onChange={setView} options={[{ value: 'chart', label: 'Chart', icon: BarChart3 }, { value: 'table', label: 'Table', icon: Table2 }]} /></div>}
               </div>
@@ -125,10 +125,10 @@ export default function Analytics() {
                   )}
                   <div className="max-h-[560px] overflow-auto scrollbar-thin">
                     <Table>
-                      <thead className="sticky top-0 z-10"><tr>{data.columns.map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
+                      <thead className="sticky top-0 z-10"><tr>{data.columns.map((c) => <th key={c.key}>{c.label.replace(' (min)', '')}</th>)}</tr></thead>
                       <tbody>
                         {data.rows.map((r, i) => (
-                          <tr key={i}>{data.columns.map((c, ci) => <td key={c.key} className={cx('whitespace-nowrap', ci === 0 ? 'font-bold' : 'tabular', typeof r[c.key] === 'number' && 'text-right')}>{r[c.key] ?? '—'}</td>)}</tr>
+                          <tr key={i}>{data.columns.map((c, ci) => <td key={c.key} className={cx('whitespace-nowrap', ci === 0 ? 'font-bold' : 'tabular', typeof r[c.key] === 'number' && 'text-right')}>{(c.label.endsWith('(min)') && typeof r[c.key] === 'number' ? r[c.key] && fmtLate(r[c.key]) : readable(r[c.key])) ?? '—'}</td>)}</tr>
                         ))}
                       </tbody>
                     </Table>

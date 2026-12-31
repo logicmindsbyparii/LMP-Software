@@ -3,6 +3,7 @@ import { io } from 'socket.io-client';
 import toast from 'react-hot-toast';
 import { useAuth } from './AuthContext';
 import { api } from '../api/client';
+import { readable } from '../lib/format';
 
 const RealtimeContext = createContext(null);
 const REALTIME = import.meta.env.VITE_REALTIME !== 'off';
@@ -31,7 +32,7 @@ export function RealtimeProvider({ children }) {
         const newest = data.items?.[0];
         if (last !== null && data.unread > last) {
           setNotifVersion((v) => v + 1);
-          if (newest?.title) toast(newest.title + (newest.message ? ` — ${newest.message}` : ''), { icon: '🔔', duration: 5000 });
+          if (newest?.title) toast(newest.title + (newest.message ? ` — ${readable(newest.message)}` : ''), { icon: '🔔', duration: 5000 });
         }
         last = data.unread;
         if (refreshPages) listeners.current.forEach((l) => l(['*']));
@@ -62,7 +63,7 @@ export function RealtimeProvider({ children }) {
     socket.on('notification', (n) => {
       setUnread((u) => u + 1);
       setNotifVersion((v) => v + 1);
-      toast(n.title + (n.message ? ` — ${n.message}` : ''), { icon: '🔔', duration: 5000 });
+      toast(n.title + (n.message ? ` — ${readable(n.message)}` : ''), { icon: '🔔', duration: 5000 });
     });
     return () => socket.disconnect();
   }, [token, refreshUnread]);

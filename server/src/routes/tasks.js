@@ -1,3 +1,4 @@
+import { dayText } from '../utils/text.js';
 import { Router } from 'express';
 import { Task, User, Project, TASK_STATUSES } from '../models/index.js';
 import { ApiError } from '../middleware/error.js';
@@ -111,7 +112,7 @@ router.post('/', async (req, res) => {
     notify(await leadersOf(req.user), { by: [req.user._id, assignee._id], type: 'task-update', title: 'New task added', message: forSelf ? `${req.user.name} added "${task.title}" to their own tasks` : `${req.user.name} gave "${task.title}" to ${assignee.name}`, link: `/tasks?open=${task._id}` });
   }
   if (String(assignee._id) !== String(req.user._id)) {
-    notify(assignee._id, { type: 'task-assigned', title: 'New task assigned', message: `${req.user.name} assigned you "${task.title}"${task.deadline ? ` · due ${task.deadline.toDateString()}` : ''}`, link: `/tasks?open=${task._id}` });
+    notify(assignee._id, { type: 'task-assigned', title: 'New task assigned', message: `${req.user.name} assigned you "${task.title}"${task.deadline ? ` · due ${dayText(task.deadline)}` : ''}`, link: `/tasks?open=${task._id}` });
   }
   emitChange('tasks', 'projects', 'dashboard');
   res.status(201).json(await populate(Task.findById(task._id)));

@@ -1,3 +1,4 @@
+import { dayText, durationText, readable, timeText } from '../utils/text.js';
 import { env } from '../config/env.js';
 import { Router } from 'express';
 import { Task, Project, DailyReport, Department } from '../models/index.js';
@@ -275,7 +276,7 @@ const REPORTS = {
         subtitle: `${from} → ${to}`,
         columns: [['date', 'Date'], ['employee', 'Employee'], ['department', 'Department'], ['expected', 'Expected'], ['actual', 'Checked in'], ['late', 'Late by (min)']],
         rows,
-        summary: { 'Late arrivals': rows.length, 'Avg minutes late': rows.length ? Math.round(rows.reduce((s, r) => s + r.late, 0) / rows.length) : 0, 'Most frequent': Object.entries(byEmp).sort((a, b) => b[1] - a[1])[0]?.[0] || '—' },
+        summary: { 'Late arrivals': rows.length, 'Average late by': durationText(rows.length ? rows.reduce((s, r) => s + r.late, 0) / rows.length : 0), 'Most frequent': Object.entries(byEmp).sort((a, b) => b[1] - a[1])[0]?.[0] || '—' },
       };
     },
   },
@@ -318,6 +319,8 @@ router.get('/:type', async (req, res) => res.json(await runReport(req)));
 
 router.get('/:type/export', async (req, res) => {
   const report = await runReport(req);
+  report.period = readable(report.subtitle || '');
+  report.rows = report.rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, readable(v)])));
   const format = req.query.format === 'pdf' ? 'pdf' : 'xlsx';
   const filename = `${report.type}-${(report.subtitle || dateKey()).replace(/[^\w-]+/g, '_')}.${format}`;
   logActivity(req, 'export', 'report', null, `Exported ${report.title} (${format.toUpperCase()})`);
@@ -329,7 +332,7 @@ router.get('/:type/export', async (req, res) => {
     wb.creator = 'Logic Minds by Parii';
     const ws = wb.addWorksheet(report.title.slice(0, 31));
     ws.addRow([report.title]).font = { bold: true, size: 14 };
-    ws.addRow([`${report.subtitle || ''}  ·  Generated ${new Date().toLocaleString()}`]).font = { color: { argb: 'FF666666' } };
+    ws.addRow([`${report.period}  ·  Generated ${dayText(new Date())}, ${timeText(new Date())}`]).font = { color: { argb: 'FF666666' } };
     ws.addRow([]);
     const header = ws.addRow(report.columns.map((c) => c.label));
     header.eachCell((cell) => {
@@ -359,7 +362,7 @@ router.get('/:type/export', async (req, res) => {
   doc.pipe(res);
   const pageW = doc.page.width - 72;
   doc.fontSize(16).fillColor('#1e2a4a').text(report.title, { continued: false });
-  doc.fontSize(9).fillColor('#666666').text(`${report.subtitle || ''}  ·  Generated ${new Date().toLocaleString()}`);
+  doc.fontSize(9).fillColor('#666666').text(`${report.period}  ·  Generated ${dayText(new Date())}, ${timeText(new Date())}`);
   doc.moveDown(0.6);
   if (report.summary) {
     doc.fontSize(9).fillColor('#191919').text(Object.entries(report.summary).map(([k, v]) => `${k}: ${v}`).join('     '));

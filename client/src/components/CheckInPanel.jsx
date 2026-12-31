@@ -3,7 +3,7 @@ import { Coffee, LogIn, LogOut, Play } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api, errMsg } from '../api/client';
 import { useApi, useTick } from '../hooks/useApi';
-import { fmtHHMM, fmtMinutes, fmtTime } from '../lib/format';
+import { fmtHHMM, fmtMinutes, fmtTime, fmtLate } from '../lib/format';
 import { Dial } from './Dial';
 import { Button, Card, StatusBadge, cx, useConfirm } from './ui';
 
@@ -99,7 +99,7 @@ export default function CheckInPanel({ compact }) {
             </Button>
           </>
         )}
-        {rec?.checkIn && !rec.checkOut && rec.status === 'late' && <p className="w-full text-[12px] text-amber-700">Checked in {fmtMinutes(rec.lateMinutes)} after shift start.</p>}
+        {rec?.checkIn && !rec.checkOut && rec.status === 'late' && <p className="w-full text-[12px] text-amber-700">Checked in {fmtLate(rec.lateMinutes)} after shift start.</p>}
       </div>
     </Card>
   );

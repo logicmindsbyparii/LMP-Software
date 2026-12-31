@@ -3,7 +3,7 @@ import { History } from 'lucide-react';
 import { useApi } from '../hooks/useApi';
 import { useDirectory } from '../hooks/useLookups';
 import { Avatar, Badge, Button, Card, EmptyState, ErrorState, PageHeader, PageLoader, Table, Select } from '../components/ui';
-import { fmtDateTime } from '../lib/format';
+import { fmtDateTime, readable } from '../lib/format';
 
 const ENTITIES = ['attendance', 'task', 'project', 'daily-report', 'leave', 'user', 'department', 'event', 'announcement', 'marketing-client', 'marketing-content', 'report', 'auth'];
 const ACTION_TONE = { create: 'green', update: 'blue', delete: 'red', correct: 'amber', review: 'violet', 'check-in': 'green', 'check-out': 'slate', login: 'gray', export: 'sky' };
@@ -35,7 +35,7 @@ export default function ActivityLog() {
                       <td><span className="flex items-center gap-2 whitespace-nowrap"><Avatar user={a.user} size={22} />{a.user?.name || 'System'}</span></td>
                       <td><Badge tone={ACTION_TONE[a.action] || 'gray'}>{a.action[0].toUpperCase() + a.action.slice(1).replace(/-/g, ' ')}</Badge></td>
                       <td className="text-muted">{a.entity[0].toUpperCase() + a.entity.slice(1).replace(/-/g, " ")}</td>
-                      <td className="max-w-[460px] text-[13px]">{a.description}</td>
+                      <td className="max-w-[460px] text-[13px]">{readable(a.description)}</td>
                       <td className="tabular text-[12.5px] text-muted">{a.ip}</td>
                     </tr>
                   ))}

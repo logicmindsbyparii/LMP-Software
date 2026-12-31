@@ -1,3 +1,4 @@
+import { dayText } from '../utils/text.js';
 import { Router } from 'express';
 import { DailyReport, Task } from '../models/index.js';
 import { ApiError } from '../middleware/error.js';
@@ -69,7 +70,7 @@ router.post('/', async (req, res) => {
   if (!report) report = new DailyReport({ user: req.user._id, date, department: req.user.department?._id });
   Object.assign(report, data);
   await report.save();
-  logActivity(req, isNew ? 'create' : 'update', 'daily-report', report._id, `${req.user.name} ${isNew ? 'submitted' : 'updated'} the daily report for ${date}`);
+  logActivity(req, isNew ? 'create' : 'update', 'daily-report', report._id, `${req.user.name} ${isNew ? 'submitted' : 'updated'} the daily report for ${dayText(date)}`);
   emitChange('daily-reports', 'dashboard');
   res.status(isNew ? 201 : 200).json(await populate(DailyReport.findById(report._id)));
 });
@@ -83,8 +84,8 @@ router.put('/:id/review', allow('admin', 'manager'), async (req, res) => {
   report.reviewComment = req.body.comment || '';
   report.reviewedAt = new Date();
   await report.save();
-  logActivity(req, 'review', 'daily-report', report._id, `Reviewed daily report for ${report.date}`);
-  notify(report.user, { type: 'report', title: 'Daily report reviewed', message: `${req.user.name} reviewed your report for ${report.date}${report.reviewComment ? `: ${report.reviewComment}` : ''}`, link: '/daily-reports' });
+  logActivity(req, 'review', 'daily-report', report._id, `Reviewed daily report for ${dayText(report.date)}`);
+  notify(report.user, { type: 'report', title: 'Daily report reviewed', message: `${req.user.name} reviewed your report for ${dayText(report.date)}${report.reviewComment ? `: ${report.reviewComment}` : ''}`, link: '/daily-reports' });
   emitChange('daily-reports');
   res.json(await populate(DailyReport.findById(report._id)));
 });

@@ -23,6 +23,22 @@ export function fmtMinutes(mins) {
   return h ? `${h}h ${pad(m % 60)}m` : `${m}m`;
 }
 
+/** Late time in words: 78 → "1h 18 min", 15 → "15 min" */
+export function fmtLate(mins) {
+  const m = Math.max(0, Math.round(mins || 0));
+  const h = Math.floor(m / 60);
+  return [h && `${h}h`, (m % 60 || !h) && `${m % 60} min`].filter(Boolean).join(' ');
+}
+
+/** Saved messages, also older ones: 2027-02-01 → 1 Feb 2027, and 78 min → 1h 18 min */
+export function readable(text) {
+  if (typeof text !== 'string') return text;
+  return text
+    .replace(/\b\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b/g, (k) => fmtDate(k, 'd MMM yyyy'))
+    .replace(/(\d{4}) → (\d{1,2} [A-Z][a-z]{2} \d{4})/g, '$1 to $2')
+    .replace(/\b(\d{2,4}) min\b/g, (all, m) => (Number(m) >= 60 ? fmtLate(m) : all));
+}
+
 export function relDay(d) {
   if (!d) return '—';
   const date = new Date(d);

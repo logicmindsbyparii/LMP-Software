@@ -11,7 +11,7 @@ import { Bars, Donut, Trend } from '../components/charts';
 import { Dial } from '../components/Dial';
 import CheckInPanel from '../components/CheckInPanel';
 import { TaskCard, TaskDrawer, TaskFormModal } from '../components/TaskViews';
-import { ago, dueInfo, fmtDate, fmtDateTime, fmtHHMM, fmtMinutes, fmtTime, relDay } from '../lib/format';
+import { ago, dueInfo, fmtDate, fmtDateTime, fmtHHMM, fmtMinutes, fmtTime, relDay, fmtLate, readable } from '../lib/format';
 import { SERIES } from '../lib/constants';
 
 const greeting = () => {
@@ -155,7 +155,7 @@ function AdminDashboard() {
                 {data.live.map((r) => (
                   <tr key={r.user._id}>
                     <td><UserCell user={r.user} sub={r.user.department?.name} /></td>
-                    <td><StatusBadge status={r.state} />{r.record?.status === 'late' && <Badge tone="amber" className="ml-1">Late {r.record.lateMinutes}m</Badge>}</td>
+                    <td><StatusBadge status={r.state} />{r.record?.status === 'late' && <Badge tone="amber" className="ml-1">Late {fmtLate(r.record.lateMinutes)}</Badge>}</td>
                     <td className="text-muted whitespace-nowrap">{fmtHHMM(r.schedule?.start)} – {fmtHHMM(r.schedule?.end)}</td>
                     <td className="whitespace-nowrap tabular">{r.record?.checkIn ? fmtTime(r.record.checkIn) : '—'}</td>
                     <td className="whitespace-nowrap tabular">{r.record?.checkOut ? fmtTime(r.record.checkOut) : '—'}</td>
@@ -306,7 +306,7 @@ function AdminDashboard() {
               {data.activity.map((a) => (
                 <li key={a._id} className="relative">
                   <span className="diamond absolute top-[5px] -left-[24.5px] size-[7px] bg-brand-500 ring-4 ring-surface" />
-                  <p className="text-[13.5px] font-bold text-gray-800">{a.description}</p>
+                  <p className="text-[13.5px] font-bold text-gray-800">{readable(a.description)}</p>
                   <p className="text-[12px] text-muted">{a.user?.name} · {fmtDateTime(a.createdAt)}</p>
                 </li>
               ))}
