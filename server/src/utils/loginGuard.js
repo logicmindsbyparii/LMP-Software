@@ -9,7 +9,7 @@ import { ApiError } from '../middleware/error.js';
  */
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
-export const LIMITS = {
+const LIMITS = {
   address: { max: 40, ms: 15 * MIN }, // one internet connection, all accounts together
   pair: { max: 8, ms: 15 * MIN }, // one connection on one account
   account: { max: 30, ms: DAY }, // one account from connections it never signed in from

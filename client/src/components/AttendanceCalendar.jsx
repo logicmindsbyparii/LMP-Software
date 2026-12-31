@@ -3,7 +3,7 @@ import { ATT_DAY_STYLE, STATUS_LABEL } from '../lib/constants';
 import { dateKey, fmtMinutes, fmtTime, keyToDate } from '../lib/format';
 import { cx, IconButton } from './ui';
 
-export const LEGEND = ['present', 'late', 'half-day', 'absent', 'leave', 'holiday', 'weekly-off'];
+const LEGEND = ['present', 'late', 'half-day', 'absent', 'leave', 'holiday', 'weekly-off'];
 
 export function shiftMonth(month, n) {
   const d = keyToDate(`${month}-01`);

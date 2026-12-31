@@ -1,18 +1,18 @@
 import crypto from 'crypto';
 import { Department, User } from '../models/index.js';
 
-export const ADMIN_EMAIL = 'admin@company.local';
+const ADMIN_EMAIL = 'admin@company.local';
 
 /** Random first password; shown once in the server log, never kept in the code. */
 const newPassword = () => crypto.randomBytes(9).toString('base64url');
 
 // Default team and office timings. Departments are an initial guess – change them in Employees.
 const EMPLOYEES = [
-  { name: 'Dax', start: '12:00', end: '18:00', dept: 'DEV', designation: 'Developer' },
-  { name: 'Hemil', start: '11:30', end: '18:00', dept: 'DEV', designation: 'Developer' },
+  { name: 'Dax', start: '12:00', end: '18:00', dept: 'DEV', designation: 'Developer', adminAlerts: true },
+  { name: 'Hemil', start: '11:30', end: '18:00', dept: 'DEV', designation: 'Developer', canAssign: true, adminAlerts: true },
   { name: 'Maan', start: '11:30', end: '18:00', dept: 'DEV', designation: 'Developer' },
   { name: 'Harshni', start: '11:00', end: '18:00', dept: 'DEV', designation: 'Developer' },
-  { name: 'Vrushti', start: '11:00', end: '18:00', dept: 'MKT', designation: 'Marketing Executive' },
+  { name: 'Vrushti', start: '11:00', end: '18:00', dept: 'MKT', designation: 'Marketing Executive', canAssign: true },
   { name: 'Pratham', start: '13:00', end: '18:00', dept: 'MKT', designation: 'Marketing Executive' },
   { name: 'Yash', start: '11:00', end: '18:00', dept: 'MKT', designation: 'Marketing Executive' },
   { name: 'Harnish', start: '11:00', end: '18:00', dept: 'MKT', designation: 'Marketing Executive' },
@@ -46,6 +46,8 @@ export async function ensureSeed() {
       role: 'employee',
       department: byCode[e.dept],
       designation: e.designation,
+      canAssign: !!e.canAssign,
+      adminAlerts: !!e.adminAlerts,
       schedule: { start: e.start, end: e.end },
       weeklyOff: [0],
     });

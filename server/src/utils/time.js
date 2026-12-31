@@ -1,4 +1,4 @@
-export const pad = (n) => String(n).padStart(2, '0');
+const pad = (n) => String(n).padStart(2, '0');
 
 /** Local calendar date as YYYY-MM-DD. */
 export const dateKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -11,7 +11,6 @@ export const minutesOfDay = (d) => d.getHours() * 60 + d.getMinutes();
 export const hhmm = (d) => (d ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : '');
 
 /** Date at local midnight for a YYYY-MM-DD key. */
-export const keyToDate = (key) => new Date(`${key}T00:00:00`);
 export const startOfDay = (key) => new Date(`${key}T00:00:00`);
 export const endOfDay = (key) => new Date(`${key}T23:59:59.999`);
 

@@ -10,8 +10,6 @@ import { connectDB } from './config/db.js';
 import { protect } from './middleware/auth.js';
 import { ApiError, errorHandler, notFound } from './middleware/error.js';
 import { ensureSeed } from './utils/seed.js';
-import { applyPermissions, applyTeams } from './utils/teams.js';
-import { clearLeaveTraces, clearRefusedLeaves, deleteArchivedLeaves, freshStart } from './utils/freshStart.js';
 
 import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
@@ -43,12 +41,6 @@ export function init() {
   ready ??= (async () => {
     await connectDB();
     await ensureSeed();
-    await applyTeams();
-    await applyPermissions();
-    await freshStart();
-    await clearRefusedLeaves();
-    await clearLeaveTraces();
-    await deleteArchivedLeaves();
   })().catch((e) => {
     ready = null; // let the next request try again
     throw e;

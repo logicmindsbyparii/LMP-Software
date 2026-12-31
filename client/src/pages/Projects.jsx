@@ -11,7 +11,7 @@ import { Dial } from '../components/Dial';
 import { tiltHandlers } from '../lib/motion';
 import FileUpload from '../components/FileUpload';
 import { PROJECT_CATEGORIES, PROJECT_STATUSES } from '../lib/constants';
-import { dueInfo, fmtDate, toInputDate } from '../lib/format';
+import { dueInfo, toInputDate } from '../lib/format';
 
 export default function Projects() {
   const [params, setParams] = useSearchParams();

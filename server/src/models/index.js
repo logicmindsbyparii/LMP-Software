@@ -152,11 +152,11 @@ leaveSchema.path('to').validate(function (v) {
 export const Leave = model('Leave', leaveSchema);
 
 /* -------------------------------- Project ------------------------------- */
-export const PROJECT_CATEGORIES = [
+const PROJECT_CATEGORIES = [
   'Website Development', 'Application Development', 'UI/UX Design', 'Digital Marketing',
   'Social Media Management', 'SEO', 'Graphic Design', 'Other',
 ];
-export const PROJECT_STATUSES = ['Active', 'Upcoming', 'Pending', 'On Hold', 'Completed'];
+const PROJECT_STATUSES = ['Active', 'Upcoming', 'Pending', 'On Hold', 'Completed'];
 const projectSchema = new Schema(
   {
     name: { type: String, required: [true, 'Project name is required'], trim: true, maxlength: 120 },
@@ -181,8 +181,8 @@ export const Project = model('Project', projectSchema);
 
 /* --------------------------------- Task --------------------------------- */
 export const TASK_STATUSES = ['Not Started', 'Assigned', 'In Progress', 'Under Review', 'Completed', 'On Hold', 'Delayed'];
-export const TASK_PRIORITIES = ['Low', 'Medium', 'High', 'Urgent'];
-export const TASK_TYPES = ['Feature', 'Module', 'Bug', 'Design', 'Content', 'SEO', 'Meeting', 'Other'];
+const TASK_PRIORITIES = ['Low', 'Medium', 'High', 'Urgent'];
+const TASK_TYPES = ['Feature', 'Module', 'Bug', 'Design', 'Content', 'SEO', 'Meeting', 'Other'];
 const taskSchema = new Schema(
   {
     title: { type: String, required: [true, 'Task title is required'], trim: true, maxlength: 200 },
@@ -241,7 +241,7 @@ dailyReportSchema.index({ user: 1, date: 1 }, { unique: true });
 export const DailyReport = model('DailyReport', dailyReportSchema);
 
 /* ----------------------------- Calendar Event --------------------------- */
-export const EVENT_TYPES = ['meeting', 'client-meeting', 'holiday', 'event', 'deadline', 'other'];
+const EVENT_TYPES = ['meeting', 'client-meeting', 'holiday', 'event', 'deadline', 'other'];
 const eventSchema = new Schema(
   {
     title: { type: String, required: [true, 'Event title is required'], trim: true, maxlength: 160 },
@@ -322,8 +322,8 @@ activitySchema.index({ createdAt: -1 });
 export const ActivityLog = model('ActivityLog', activitySchema);
 
 /* ---------------------------- Marketing Client -------------------------- */
-export const CONTENT_TYPES = ['Post', 'Reel', 'Story', 'Carousel', 'Blog', 'Ad Creative'];
-export const CONTENT_STATUSES = ['Planned', 'In Design', 'Ready', 'Sent for Approval', 'Approved', 'Posted'];
+const CONTENT_TYPES = ['Post', 'Reel', 'Story', 'Carousel', 'Blog', 'Ad Creative'];
+const CONTENT_STATUSES = ['Planned', 'In Design', 'Ready', 'Sent for Approval', 'Approved', 'Posted'];
 const marketingClientSchema = new Schema(
   {
     clientName: { type: String, required: [true, 'Client name is required'], trim: true, maxlength: 120 },

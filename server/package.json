@@ -6,8 +6,7 @@
   "main": "src/index.js",
   "scripts": {
     "dev": "node --watch-path=src src/index.js",
-    "start": "node src/index.js",
-    "seed:demo": "node src/scripts/seedDemo.js"
+    "start": "node src/index.js"
   },
   "dependencies": {
     "@vercel/blob": "^3.0.1",

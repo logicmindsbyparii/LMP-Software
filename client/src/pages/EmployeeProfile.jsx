@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Briefcase, CalendarDays, Clock, FileText, Mail, Pencil, Phone } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useApi } from '../hooks/useApi';
-import { Avatar, Badge, Button, Card, CardHeader, EmptyState, ErrorState, KeyValue, PageLoader, StatusBadge, Tabs } from '../components/ui';
+import { Avatar, Badge, Button, Card, CardHeader, EmptyState, ErrorState, KeyValue, PageLoader, Tabs } from '../components/ui';
 import AttendanceCalendar from '../components/AttendanceCalendar';
 import { TaskCard, TaskDrawer } from '../components/TaskViews';
 import { ReportCard } from './DailyReports';

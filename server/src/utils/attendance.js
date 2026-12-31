@@ -4,7 +4,7 @@ import { dateKey, dayOfWeek, eachDay, minutesOfDay, toMinutes, startOfDay, endOf
 
 const diffMin = (a, b) => Math.max(0, Math.round((b - a) / 60000));
 
-export function breakMinutesOf(rec, now = new Date()) {
+function breakMinutesOf(rec, now = new Date()) {
   return (rec.breaks || []).reduce((sum, b) => sum + diffMin(b.start, b.end || rec.checkOut || now), 0);
 }
 

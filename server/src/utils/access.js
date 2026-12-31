@@ -9,7 +9,7 @@ export const deptId = (u) => String(u.department?._id || u.department || '');
  * Which users can `viewer` see private records for?
  * admin → null (everyone), manager → own department, employee → self only.
  */
-export async function visibleUserIds(viewer) {
+async function visibleUserIds(viewer) {
   if (isAdmin(viewer)) return null;
   if (isManager(viewer) && deptId(viewer)) {
     const ids = await User.find({ department: deptId(viewer) }).distinct('_id');

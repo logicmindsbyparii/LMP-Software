@@ -26,26 +26,9 @@ The window then prints two addresses: one for this computer, one for phones on t
 On a phone, open the address and use the browser menu, **Add to Home screen**, to get an app icon.
 Phones outside the office Wi-Fi need the app on a web host with HTTPS.
 
-### Updating this version
-
-1. Stop the app and make a copy of `server/data` as a backup.
-2. Unzip the new version over the existing `LMP-Software` folder and choose **Replace**.
-   The ZIP has no `.env`, database or uploaded files, so yours stay as they are.
-3. Run `npm run install:all`, then `npm run office`.
-
 **Database:** if `MONGO_URI` in `server/.env` is empty, the server starts an embedded MongoDB that
 saves to `server/data/db` (the first start downloads the MongoDB binary, about 1 minute).
 For production, set `MONGO_URI` to a real MongoDB / MongoDB Atlas connection string.
-
-### Moving from the previous version
-
-The database, API and `.env` settings are the same as before, so your data carries over as it is.
-
-1. Stop the old app.
-2. Unzip this version into a **new** folder. Keep the old folder as your backup.
-3. From the old folder's `server`, copy these three into the new `server` folder: `.env`, `data`, `uploads`.
-   (If `MONGO_URI` is set in your `.env`, your data lives there and you can skip `data`.)
-4. Run `npm run install:all`, then `npm run dev`.
 
 ### First login
 
@@ -59,35 +42,28 @@ On an empty database the server creates:
 Each account gets its own random password, printed once in the server window on that first start.
 
 The office timings from the brief are already set for each person.
-Teams: Dax, Hemil, Maan and Harshni in Development; Vrushti, Pratham, Yash and Harnish in Marketing. Older databases are updated to this once, on the first start (`server/src/utils/teams.js`); after that, change teams in Employees.
+Teams: Dax, Hemil, Maan and Harshni in Development; Vrushti, Pratham, Yash and Harnish in Marketing.
 **Change passwords, departments and roles from Employees after the first login.**
 
-### Optional demo data
+## Live version
 
-```bash
-npm run seed:demo
-```
+https://lmp-software.logicmindsbyparii.com runs on Vercel. Every push to `main` goes live in about 90 seconds, and open
+pages refresh by themselves (`client/src/components/AutoUpdate.jsx`).
 
-Adds sample projects, tasks, 20 days of attendance, daily reports, a marketing client and events so every
-screen has something to show. It does nothing if projects already exist. Don't run it on your real database.
+* `vercel.json`: build, region, routes and security headers. `api/index.js`: the whole API as one function.
+* Settings kept in Vercel, never in the code: `MONGODB_URI`, `JWT_SECRET`, `APP_TZ=Asia/Kolkata`, `BLOB_READ_WRITE_TOKEN`.
+* There is no permanent connection on Vercel, so open pages ask for changes once a minute (`VITE_REALTIME=off`).
+* When the database is moved, copy every collection, including `app_settings` (push notification keys), `pushdevices` and `dayshifts`.
 
-## Production
-
-```bash
-npm run build            # builds client/dist
-NODE_ENV=production npm start
-```
-
-The API serves the built app on port 5000. Set a long random `JWT_SECRET`, `MONGO_URI` and `CLIENT_URL` in `server/.env`.
-Back up the database with `mongodump`. Uploaded files are in `server/uploads`.
+To run it on your own server instead: `npm run build`, then `NODE_ENV=production npm start` with `server/.env` filled in.
 
 ## What's inside
 
 | Module | Highlights |
 |---|---|
 | Dashboard | Admin view: 12 live KPI cards, live attendance, working status, today's task updates, department workload, project progress, pending work, deadlines, recent activity. Employee view: check-in card, my tasks, announcements, events |
-| Attendance | Check-in, break and check-out using the server clock. Late, early, overtime, half-day and absent are calculated automatically. Admins see a live board and can correct records; every correction needs a reason and is kept in an audit trail. Colour-coded monthly calendar |
-| Tasks | Kanban board with drag-and-drop, plus a list view. Seven statuses, priorities, types, attachments, comments and hours. Employees submit work for review; team leaders approve it |
+| Attendance | Check-in, break and check-out using the server clock. Late, early, overtime, half-day and absent are calculated automatically. Admins see a live board and can correct records; every correction needs a reason and is kept in an audit trail. Half day or other times for one person on one day; the regular time applies again the next day. Colour-coded monthly calendar |
+| Tasks | Kanban board with drag-and-drop, plus a list view. Seven statuses, priorities, types, attachments, comments and hours. The person doing a task can complete it or send it for review. One task can be given to several people at once: each gets their own copy |
 | Projects | Active, upcoming, pending, on-hold and completed tabs. Members, departments, documents, budget, and progress calculated from tasks |
 | Daily reports | Four questions: today's completed work, pending work, tomorrow's planned work, problems faced. Employees can edit until the end of the day. Team view shows who has submitted. Reviews lock the report |
 | Development | Who is working on what, modules, bug fixing, progress per project, deadlines, today's activity |
@@ -95,13 +71,14 @@ Back up the database with `mongodump`. Uploaded files are in `server/uploads`.
 | Calendar | Day, week and month views. Meetings, client meetings, holidays, leaves, task and project deadlines, and attendance |
 | Leaves | Request, approve or reject. Approved leave feeds attendance and the calendar |
 | Reports | 9 reports with filters and charts, exported server-side to Excel and PDF |
-| Notifications | Real-time in-app notifications for assignments, approaching deadlines, overdue tasks, completions, project changes, attendance and report reminders, and announcements |
+| Notifications | Real-time in-app notifications for assignments, approaching deadlines, overdue tasks, completions, project changes, attendance and report reminders, and announcements. Also on phones and computers when switched on. Employees get only what concerns them; admins and people with "admin notifications" get everything |
 | Activity log | Every important change, with who made it, when, and from which IP |
 
 ### Roles
 
 * **Super Admin** – everything.
 * **Team Leader / Manager** – their own department: assign tasks, review work, approve leave, department reports.
+* **Employee with "Can assign tasks"** – gives tasks to their own team and approves its work.
 * **Employee** – their own attendance, tasks, reports and leave. Cannot edit attendance or see other people's private records.
 
 These rules are enforced in the API (`server/src/utils/access.js`). The UI only hides what a user can't use.
@@ -125,6 +102,8 @@ server/src
                       DailyReport, Event, Notification, Announcement, ActivityLog, MarketingClient)
   routes/*.js         REST API (all under /api)
   utils/attendance.js attendance rules (late/overtime/half-day, month builder)
+  utils/dayShift.js   times for one person on one day
+  utils/loginGuard.js limits on wrong passwords
   utils/scheduler.js  deadline / attendance / report reminders (every 5 min)
   utils/realtime.js   Socket.IO - clients are told what changed and re-fetch through the API
 client/src
