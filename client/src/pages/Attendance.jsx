@@ -97,8 +97,8 @@ function HistoryTable({ rows, showUser, onEdit }) {
               <td className="whitespace-nowrap text-muted">{fmtHHMM(r.expectedIn)} – {fmtHHMM(r.expectedOut)}</td>
               <td className="whitespace-nowrap tabular">{fmtTime(r.checkIn)}</td>
               <td className="whitespace-nowrap tabular">{r.checkOut ? fmtTime(r.checkOut) : r.checkIn ? (r.date === dateKey() ? <Badge tone="green">Working</Badge> : <Badge tone="red">Missing</Badge>) : '—'}</td>
-              <td className={cx('text-right tabular', r.lateMinutes > 10 && 'font-bold text-amber-700')}>{r.lateMinutes ? fmtLate(r.lateMinutes) : '—'}</td>
-              <td className={cx('text-right tabular', r.earlyMinutes > 0 && 'text-orange-700')}>{r.earlyMinutes ? fmtLate(r.earlyMinutes) : '—'}</td>
+              <td className={cx('text-right tabular whitespace-nowrap', r.lateMinutes > 10 && 'font-bold text-amber-700')}>{r.lateMinutes ? fmtLate(r.lateMinutes) : '—'}</td>
+              <td className={cx('text-right tabular whitespace-nowrap', r.earlyMinutes > 0 && 'text-orange-700')}>{r.earlyMinutes ? fmtLate(r.earlyMinutes) : '—'}</td>
               <td className="text-right whitespace-nowrap text-muted tabular">{r.breakMinutes ? fmtMinutes(r.breakMinutes) : '—'}</td>
               <td className="text-right font-bold whitespace-nowrap tabular">{r.workedMinutes ? fmtMinutes(r.workedMinutes) : '—'}</td>
               <td className="text-right whitespace-nowrap tabular">{r.overtimeMinutes ? <span className="text-violet-700">{fmtMinutes(r.overtimeMinutes)}</span> : '—'}</td>
@@ -219,7 +219,7 @@ function LiveBoard() {
                   <td className="whitespace-nowrap tabular">{r.record?.checkIn ? fmtTime(r.record.checkIn) : '—'}</td>
                   <td className="whitespace-nowrap text-muted tabular">{fmtHHMM(r.schedule?.end)}</td>
                   <td className="whitespace-nowrap tabular">{r.record?.checkOut ? fmtTime(r.record.checkOut) : '—'}</td>
-                  <td className={cx('text-right tabular', r.record?.status === 'late' && 'font-bold text-amber-700')}>{r.record?.lateMinutes ? fmtLate(r.record.lateMinutes) : '—'}</td>
+                  <td className={cx('text-right tabular whitespace-nowrap', r.record?.status === 'late' && 'font-bold text-amber-700')}>{r.record?.lateMinutes ? fmtLate(r.record.lateMinutes) : '—'}</td>
                   <td className="text-right text-muted tabular">{r.record?.breaks?.length ? `${r.record.breaks.length}×` : '—'}</td>
                   <td className="text-right font-bold whitespace-nowrap tabular">{r.workedMinutes ? fmtMinutes(r.workedMinutes) : '—'}</td>
                 </tr>
