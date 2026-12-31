@@ -11,8 +11,8 @@ const router = Router();
 const EMPLOYEE_STATUSES = ['Not Started', 'In Progress', 'Under Review', 'On Hold'];
 const FIELDS = ['title', 'description', 'assignee', 'department', 'project', 'type', 'priority', 'status', 'startDate', 'deadline', 'estimatedHours', 'actualHours', 'attachments'];
 
-// What an employee fills in for a task they add themselves.
-const OWN_FIELDS = ['title', 'description', 'project', 'type', 'priority', 'startDate', 'deadline', 'estimatedHours'];
+// What an employee fills in for a task they add.
+const OWN_FIELDS = ['title', 'description', 'assignee', 'project', 'type', 'priority', 'startDate', 'deadline', 'estimatedHours'];
 
 const populate = (q) =>
   q
@@ -29,7 +29,7 @@ export async function taskScope(user) {
     const team = await User.find({ department: deptId(user) }).distinct('_id');
     return { $or: [{ department: deptId(user) }, { assignee: { $in: team } }, { assignedBy: user._id }] };
   }
-  return { assignee: user._id };
+  return { $or: [{ assignee: user._id }, { assignedBy: user._id }] };
 }
 
 async function loadVisible(req, id) {
@@ -42,7 +42,15 @@ async function assertAssignable(req, assigneeId) {
   const assignee = await User.findById(assigneeId);
   if (!assignee || assignee.status === 'terminated') throw new ApiError(400, 'Choose a valid employee to assign the task to');
   if (isManager(req.user) && deptId(assignee) !== deptId(req.user)) throw new ApiError(403, 'Team leaders can only assign tasks to their own department');
+  const employee = !isAdmin(req.user) && !isManager(req.user);
+  if (employee && String(assignee._id) !== String(req.user._id) && (isAdmin(assignee) || !deptId(req.user) || deptId(assignee) !== deptId(req.user))) throw new ApiError(403, 'You can give tasks only to people in your own team');
   return assignee;
+}
+
+/** Admins and the team leaders of someone's department. */
+async function leadersOf(user) {
+  const leaders = deptId(user) ? await User.find({ role: 'manager', status: 'active', department: deptId(user) }).distinct('_id') : [];
+  return [...(await adminIds()), ...leaders];
 }
 
 router.get('/', async (req, res) => {
@@ -74,13 +82,13 @@ async function assertProject(req, project) {
   if (project && !(await Project.exists({ _id: project, ...projectScope(req.user) }))) throw new ApiError(400, 'Project not found, or you are not part of it');
 }
 
-// Admins and team leaders assign tasks. Employees add tasks for themselves only.
+// Admins and team leaders assign tasks. Employees add tasks for themselves or a teammate.
 router.post('/', async (req, res) => {
   const own = !isAdmin(req.user) && !isManager(req.user);
   const data = Object.fromEntries(FIELDS.filter((k) => req.body[k] !== undefined && req.body[k] !== '').map((k) => [k, req.body[k]]));
   if (own) {
     if (data.status && ![...EMPLOYEE_STATUSES, 'Assigned'].includes(data.status)) throw new ApiError(403, 'Your team leader marks tasks as Completed');
-    Object.assign(data, { assignee: req.user._id, department: deptId(req.user) || undefined });
+    Object.assign(data, { assignee: data.assignee || req.user._id, department: deptId(req.user) || undefined });
     await assertProject(req, data.project);
   }
   if (!data.assignee) throw new ApiError(400, 'Every task must have an assigned employee');
@@ -93,10 +101,10 @@ router.post('/', async (req, res) => {
     assignedBy: req.user._id,
     assignedDate: new Date(),
   });
-  logActivity(req, 'create', 'task', task._id, own ? `${req.user.name} added own task "${task.title}"` : `Assigned "${task.title}" to ${assignee.name}`);
+  logActivity(req, 'create', 'task', task._id, own && String(assignee._id) === String(req.user._id) ? `${req.user.name} added own task "${task.title}"` : `Assigned "${task.title}" to ${assignee.name}`);
   if (own) {
-    const leaders = deptId(req.user) ? await User.find({ role: 'manager', status: 'active', department: deptId(req.user) }).distinct('_id') : [];
-    notify([...(await adminIds()), ...leaders], { type: 'task-update', title: 'New task added', message: `${req.user.name} added "${task.title}" to their own tasks`, link: `/tasks?open=${task._id}` });
+    const forSelf = String(assignee._id) === String(req.user._id);
+    notify(await leadersOf(req.user), { type: 'task-update', title: 'New task added', message: forSelf ? `${req.user.name} added "${task.title}" to their own tasks` : `${req.user.name} gave "${task.title}" to ${assignee.name}`, link: `/tasks?open=${task._id}` });
   }
   if (String(assignee._id) !== String(req.user._id)) {
     notify(assignee._id, { type: 'task-assigned', title: 'New task assigned', message: `${req.user.name} assigned you "${task.title}"${task.deadline ? ` · due ${task.deadline.toDateString()}` : ''}`, link: `/tasks?open=${task._id}` });
@@ -115,7 +123,11 @@ router.put('/:id', async (req, res) => {
     if (req.body.assignee && String(req.body.assignee) !== before.assignee) await assertAssignable(req, req.body.assignee);
     if (!task.assignee) throw new ApiError(400, 'Every task must have an assigned employee');
   } else {
-    // Employees may only move their own task through the work states and log hours.
+    // The person doing the task moves it through the work states and logs hours.
+    const doing = before.assignee === String(req.user._id);
+    if (!doing && ((req.body.status !== undefined && req.body.status !== task.status) || (req.body.actualHours !== undefined && req.body.actualHours !== task.actualHours))) {
+      throw new ApiError(403, 'Only the person doing this task can change its status or hours');
+    }
     if (req.body.status !== undefined && req.body.status !== task.status) {
       if (task.status === 'Completed') throw new ApiError(403, 'This task is completed. Ask your team leader to reopen it.');
       if (!EMPLOYEE_STATUSES.includes(req.body.status) && req.body.status !== task.status) {
@@ -123,9 +135,11 @@ router.put('/:id', async (req, res) => {
       }
       task.status = req.body.status;
     }
-    // Details can be changed on tasks they added themselves, until completed.
+    // Details can be changed on tasks they added, until completed.
     if (String(task.assignedBy) === String(req.user._id) && task.status !== 'Completed') {
       if (req.body.project && String(req.body.project) !== String(task.project || '')) await assertProject(req, req.body.project);
+      if (req.body.assignee && String(req.body.assignee) !== before.assignee) await assertAssignable(req, req.body.assignee);
+      else delete req.body.assignee;
       for (const k of OWN_FIELDS) if (req.body[k] !== undefined) task[k] = req.body[k] === '' ? undefined : req.body[k];
     }
     if (req.body.actualHours !== undefined) task.actualHours = req.body.actualHours;
@@ -151,7 +165,9 @@ router.put('/:id', async (req, res) => {
     if (task.status === 'Completed') {
       notify([task.assignee, task.assignedBy].filter((id) => String(id) !== String(req.user._id)), { type: 'task-completed', title: 'Task completed', message: `"${task.title}" was marked completed by ${req.user.name}`, link });
     } else if (String(req.user._id) === String(task.assignee) && task.assignedBy) {
-      notify(task.assignedBy, { type: task.status === 'Under Review' ? 'task-review' : 'task-update', title: task.status === 'Under Review' ? 'Task submitted for review' : 'Task status updated', message: `${req.user.name}: "${task.title}" → ${task.status}`, link });
+      // Only admins and team leaders can approve, so they hear about reviews even when an employee added the task.
+      const reviewers = task.status === 'Under Review' && !isAdmin(req.user) && !isManager(req.user) ? await leadersOf(req.user) : [];
+      notify([task.assignedBy, ...reviewers].filter((id) => String(id) !== String(req.user._id)), { type: task.status === 'Under Review' ? 'task-review' : 'task-update', title: task.status === 'Under Review' ? 'Task submitted for review' : 'Task status updated', message: `${req.user.name}: "${task.title}" → ${task.status}`, link });
     } else if (String(req.user._id) !== String(task.assignee)) {
       notify(task.assignee, { type: 'task-update', title: 'Task status updated', message: `"${task.title}" → ${task.status} (by ${req.user.name})`, link });
     }

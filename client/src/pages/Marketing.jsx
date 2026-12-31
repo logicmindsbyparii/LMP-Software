@@ -43,7 +43,7 @@ export default function Marketing() {
               <IconButton icon={ChevronRight} label="Next month" onClick={() => setMonth(shiftMonth(month, 1))} />
             </div>
             {isStaff && <Button variant="secondary" icon={Plus} onClick={() => setCreating(true)}>Add client</Button>}
-            <Button icon={Plus} onClick={() => setAssigning(true)}>{isStaff ? 'Assign marketing task' : 'Add my task'}</Button>
+            <Button icon={Plus} onClick={() => setAssigning(true)}>{isStaff ? 'Assign marketing task' : 'Add task'}</Button>
           </>
         }
       />

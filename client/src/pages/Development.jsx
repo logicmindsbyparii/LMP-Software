@@ -25,7 +25,7 @@ export default function Development() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Development team" subtitle="Who is building what, module progress, bugs and deadlines" actions={<Button icon={Plus} onClick={() => setAdding({ type: 'Feature' })}>{isStaff ? 'Assign dev task' : 'Add my task'}</Button>} />
+      <PageHeader title="Development team" subtitle="Who is building what, module progress, bugs and deadlines" actions={<Button icon={Plus} onClick={() => setAdding({ type: 'Feature' })}>{isStaff ? 'Assign dev task' : 'Add task'}</Button>} />
 
       <StatGrid className="grid-cols-2 md:grid-cols-4 2xl:grid-cols-8">
         <StatCard label="Developers" value={s.developers} icon={Users} tone="navy" />

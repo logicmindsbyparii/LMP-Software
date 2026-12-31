@@ -12,10 +12,11 @@ import { Avatar, Badge, Button, Drawer, Field, Input, KeyValue, Modal, Select, S
 
 const EMPTY = { title: '', description: '', assignee: '', project: '', type: 'Feature', priority: 'Medium', status: 'Assigned', startDate: '', deadline: '', estimatedHours: '', attachments: [] };
 
-/** Create / edit task. Admins and team leaders assign to others; employees add tasks for themselves. Marketing tasks use a short form and only list the marketing team. */
+/** Create / edit task. Admins and team leaders assign to others; employees add tasks for themselves or a teammate. Marketing tasks use a short form and only list the marketing team. */
 export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketing }) {
   const { isManager, isStaff, deptCode, user } = useAuth();
   const self = !isStaff;
+  const given = self && !!task && (task.assignee?._id || task.assignee) !== user._id; // a teammate's task: only they change its status
   const short = marketing || (task ? task.department?.code === 'MKT' : self && deptCode === 'MKT');
   const { data: users } = useDirectory();
   const { data: projects } = useProjectList(open && !short);
@@ -37,7 +38,7 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
             deadline: toInputDate(task.deadline),
             estimatedHours: task.estimatedHours ?? '',
           }
-        : { ...EMPTY, ...(short && { type: 'Content' }), ...(self && { status: 'Not Started' }), ...defaultsRef.current }
+        : { ...EMPTY, ...(short && { type: 'Content' }), ...(self && { status: 'Not Started', assignee: user._id }), ...defaultsRef.current }
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, task?._id]);
@@ -46,15 +47,15 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!self && !form.assignee) return toast.error('Every task must have an assigned employee');
+    if (!form.assignee) return toast.error('Every task must have an assigned employee');
     setBusy(true);
     const payload = {
       title: form.title, description: form.description, assignee: form.assignee, status: form.status,
       startDate: form.startDate || '', deadline: form.deadline ? `${form.deadline}T18:00:00` : '',
     };
+    if (given) delete payload.status;
     if (!short) Object.assign(payload, { project: form.project || '', type: form.type, priority: form.priority, estimatedHours: form.estimatedHours === '' ? 0 : Number(form.estimatedHours), attachments: form.attachments });
     else if (!task) Object.assign(payload, { type: form.type, project: form.project || '' });
-    if (self) delete payload.assignee;
     try {
       const r = task ? await api.put(`/tasks/${task._id}`, payload) : await api.post('/tasks', payload);
       toast.success(task ? 'Task updated' : self ? 'Task added' : 'Task assigned');
@@ -67,14 +68,14 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
     }
   };
 
-  const assignable = userOptions(users, { department: isManager ? user.department?._id : undefined, code: short ? 'MKT' : undefined });
+  const assignable = userOptions(users, { department: isManager || self ? user.department?._id : undefined, code: short ? 'MKT' : undefined });
 
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title={task ? 'Edit task' : self ? 'Add my task' : 'Assign a new task'}
-      subtitle={task ? undefined : self ? 'It is added to your own list, and your admin can see it.' : 'The employee is notified instantly.'}
+      title={task ? 'Edit task' : self ? 'Add a task' : 'Assign a new task'}
+      subtitle={task ? undefined : self ? 'For yourself or a teammate. Your admin can see it too.' : 'The employee is notified instantly.'}
       size="lg"
       footer={
         <>
@@ -90,9 +91,9 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
         <Field label="Description" className="sm:col-span-2">
           <Textarea rows={4} value={form.description} onChange={set('description')} placeholder="What needs to be done, acceptance criteria, links…" />
         </Field>
-        {!self && <Field label="Assigned employee" required className={short ? 'sm:col-span-2' : undefined}>
+        <Field label={self ? 'Who will do it' : 'Assigned employee'} required className={short ? 'sm:col-span-2' : undefined}>
           <Select value={form.assignee} onChange={set('assignee')} options={assignable} placeholder="Select employee" required />
-        </Field>}
+        </Field>
         {!short && <><Field label="Project">
           <Select value={form.project} onChange={set('project')} options={(projects || []).map((p) => ({ value: p._id, label: p.name }))} placeholder="No project" />
         </Field>
@@ -111,9 +112,9 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
         {!short && <Field label="Estimated hours">
           <Input type="number" min="0" step="0.5" value={form.estimatedHours} onChange={set('estimatedHours')} placeholder="0" />
         </Field>}
-        <Field label="Status" className={short ? 'sm:col-span-2' : undefined}>
+        {!given && <Field label="Status" className={short ? 'sm:col-span-2' : undefined}>
           <Select value={form.status} onChange={set('status')} options={self ? [...new Set([form.status, ...EMPLOYEE_TASK_STATUSES])] : TASK_STATUSES} />
-        </Field>
+        </Field>}
         {!short && <Field label="Attachments" className="sm:col-span-2">
           <FileUpload value={form.attachments} onChange={set('attachments')} />
         </Field>}
@@ -185,7 +186,7 @@ export function TaskDrawer({ taskId, onClose, onChanged }) {
   };
 
   const isAssignee = task && user && task.assignee?._id === user._id;
-  const isMine = isAssignee && task.assignedBy?._id === user._id && task.status !== 'Completed'; // added by themselves
+  const isMine = task && task.assignedBy?._id === user._id && task.status !== 'Completed'; // added by them, for themselves or a teammate
   const statusOptions = isStaff ? TASK_STATUSES : [...new Set([task?.status, ...EMPLOYEE_TASK_STATUSES])].filter(Boolean);
   const due = task ? dueInfo(task.deadline, task.status) : null;
 

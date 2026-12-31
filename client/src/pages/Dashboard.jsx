@@ -335,7 +335,7 @@ function EmployeeDashboard() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={`${greeting()}, ${user.name.split(' ')[0]}`} subtitle={`${user.designation || 'Team member'}${user.department ? ` · ${user.department.name}` : ''}`} actions={<><Button variant="secondary" icon={FolderKanban} onClick={() => navigate('/projects?new=1')}>New project</Button><Button icon={Plus} onClick={() => setAdding(true)}>Add my task</Button></>} />
+      <PageHeader title={`${greeting()}, ${user.name.split(' ')[0]}`} subtitle={`${user.designation || 'Team member'}${user.department ? ` · ${user.department.name}` : ''}`} actions={<><Button variant="secondary" icon={FolderKanban} onClick={() => navigate('/projects?new=1')}>New project</Button><Button icon={Plus} onClick={() => setAdding(true)}>Add task</Button></>} />
       <TaskFormModal open={adding} onClose={() => setAdding(false)} onSaved={() => reload(true)} />
 
       {!data.reportSubmitted && data.today.record?.checkIn && (
