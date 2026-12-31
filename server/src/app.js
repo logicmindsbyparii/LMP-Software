@@ -9,7 +9,7 @@ import { connectDB } from './config/db.js';
 import { protect } from './middleware/auth.js';
 import { errorHandler, notFound } from './middleware/error.js';
 import { ensureSeed } from './utils/seed.js';
-import { applyAssigners, applyTeams } from './utils/teams.js';
+import { applyPermissions, applyTeams } from './utils/teams.js';
 import { freshStart } from './utils/freshStart.js';
 
 import authRoutes from './routes/auth.js';
@@ -35,7 +35,7 @@ export function init() {
     await connectDB();
     await ensureSeed();
     await applyTeams();
-    await applyAssigners();
+    await applyPermissions();
     await freshStart();
   })().catch((e) => {
     ready = null; // let the next request try again

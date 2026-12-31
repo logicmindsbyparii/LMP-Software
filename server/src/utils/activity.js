@@ -1,9 +1,18 @@
 import { ActivityLog, Notification, User } from '../models/index.js';
 import { emitChange, emitToUser } from './realtime.js';
 
+// Set on hosts that stop a server right after it answers (Vercel), so notifications still get saved.
+let keepAlive = (promise) => promise;
+export const setKeepAlive = (fn) => {
+  keepAlive = (promise) => {
+    fn(promise);
+    return promise;
+  };
+};
+
 /** Record an important modification in the activity log (fire-and-forget). */
 export function logActivity(req, action, entity, entityId, description, meta) {
-  return ActivityLog.create({
+  return keepAlive(ActivityLog.create({
     user: req.user?._id,
     department: req.user?.department?._id || req.user?.department,
     action,
@@ -14,14 +23,18 @@ export function logActivity(req, action, entity, entityId, description, meta) {
     ip: req.ip,
   })
     .then(() => emitChange('activity'))
-    .catch((e) => console.error('[activity]', e.message));
+    .catch((e) => console.error('[activity]', e.message)));
 }
 
 /**
  * Create notifications for one or more users. When `key` is given, a user who
  * already has a notification with that key is skipped (used for reminders).
  */
-export async function notify(userIds, { type = 'info', title, message, link, key }) {
+export function notify(userIds, options) {
+  return keepAlive(saveNotifications(userIds, options).catch((e) => console.error('[notify]', e.message)));
+}
+
+async function saveNotifications(userIds, { type = 'info', title, message, link, key }) {
   const ids = [...new Set([].concat(userIds).filter(Boolean).map(String))];
   for (const id of ids) {
     if (key && (await Notification.exists({ user: id, key }))) continue;

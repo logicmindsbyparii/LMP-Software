@@ -2,7 +2,10 @@
 // Locally the app still runs as a normal server (npm start), with live updates and a timer for reminders.
 import { waitUntil } from '@vercel/functions';
 import { createApp } from '../server/src/app.js';
+import { setKeepAlive } from '../server/src/utils/activity.js';
 import { runReminders } from '../server/src/utils/scheduler.js';
+
+setKeepAlive(waitUntil);
 
 // No long-running process on Vercel: run the reminder checks at most every 5 minutes, triggered by API traffic.
 let lastRun = 0;

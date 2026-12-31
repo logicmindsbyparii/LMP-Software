@@ -37,20 +37,23 @@ export async function applyTeams() {
   if (moved.length) console.log(`[teams] updated: ${moved.join(', ')}`);
 }
 
-const ASSIGN_KEY = 'task-assigners-2026-12';
-const ASSIGNERS = ['Hemil', 'Vrushti'];
-
-/** One-time: who may give tasks to their team, besides admins. After this, it is changed in Employees. */
-export async function applyAssigners() {
+/** One-time: switch on a permission for the people named. After this, it is changed in Employees. */
+async function grantOnce(key, field, names) {
   const done = mongoose.connection.db.collection('app_updates');
-  if (await done.findOne({ _id: ASSIGN_KEY })) return;
+  if (await done.findOne({ _id: key })) return;
   const given = [];
-  for (const name of ASSIGNERS) {
+  for (const name of names) {
     const found = await User.find({ role: { $ne: 'admin' }, name: new RegExp(`^${name}(\\s|$)`, 'i') });
     if (found.length !== 1) continue; // missing, or two people share the name: leave it to the admin
-    await User.updateOne({ _id: found[0]._id }, { $set: { canAssign: true } });
+    await User.updateOne({ _id: found[0]._id }, { $set: { [field]: true } });
     given.push(found[0].name);
   }
-  await done.updateOne({ _id: ASSIGN_KEY }, { $setOnInsert: { at: new Date(), given } }, { upsert: true });
-  console.log(`[teams] can assign tasks: ${given.join(', ') || 'nobody'}`);
+  await done.updateOne({ _id: key }, { $setOnInsert: { at: new Date(), given } }, { upsert: true });
+  console.log(`[teams] ${field}: ${given.join(', ') || 'nobody'}`);
+}
+
+/** Who may give tasks to their team, and who hears about check-ins, besides admins. */
+export async function applyPermissions() {
+  await grantOnce('task-assigners-2026-12', 'canAssign', ['Hemil', 'Vrushti']);
+  await grantOnce('check-in-alerts-2026-12', 'checkInAlerts', ['Hemil', 'Dax']);
 }

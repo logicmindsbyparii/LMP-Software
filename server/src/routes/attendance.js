@@ -11,6 +11,7 @@ import { env } from '../config/env.js';
 
 const router = Router();
 
+const time12 = (d) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 const todayRecord = (userId) => Attendance.findOne({ user: userId, date: dateKey() });
 
 async function respondToday(req, res) {
@@ -33,6 +34,8 @@ router.post('/check-in', async (req, res) => {
   computeAttendance(rec, req.user.schedule);
   await rec.save();
   logActivity(req, 'check-in', 'attendance', rec._id, `${req.user.name} checked in at ${hhmm(rec.checkIn)}${rec.status === 'late' ? ` (late by ${rec.lateMinutes} min)` : ''}`);
+  const watchers = await User.find({ $or: [{ role: 'admin' }, { checkInAlerts: true }], status: 'active', _id: { $ne: req.user._id } }).distinct('_id');
+  notify(watchers, { type: 'attendance', title: 'Check-in', message: `${req.user.name} checked in at ${time12(rec.checkIn)}${rec.status === 'late' ? `, ${rec.lateMinutes} min late` : ''}`, link: '/attendance' });
   emitChange('attendance');
   return respondToday(req, res);
 });
