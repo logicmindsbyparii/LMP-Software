@@ -1,4 +1,5 @@
 import { ActivityLog, Notification, User } from '../models/index.js';
+import { pushToUser } from './push.js';
 import { emitChange, emitToUser } from './realtime.js';
 
 // Set on hosts that stop a server right after it answers (Vercel), so notifications still get saved.
@@ -36,11 +37,12 @@ export function notify(userIds, options) {
 
 async function saveNotifications(userIds, { type = 'info', title, message, link, key }) {
   const ids = [...new Set([].concat(userIds).filter(Boolean).map(String))];
-  for (const id of ids) {
-    if (key && (await Notification.exists({ user: id, key }))) continue;
+  await Promise.all(ids.map(async (id) => {
+    if (key && (await Notification.exists({ user: id, key }))) return;
     const n = await Notification.create({ user: id, type, title, message, link, key });
     emitToUser(id, 'notification', n);
-  }
+    await pushToUser(id, { title, message, link, tag: String(n._id) });
+  }));
 }
 
 export async function adminIds() {

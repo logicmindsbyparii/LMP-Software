@@ -25,6 +25,7 @@ import marketingRoutes from './routes/marketing.js';
 import dashboardRoutes from './routes/dashboard.js';
 import reportRoutes from './routes/reports.js';
 import uploadRoutes from './routes/uploads.js';
+import pushRoutes from './routes/push.js';
 import { notifications, announcements, activity } from './routes/notifications.js';
 
 let ready = null;
@@ -83,6 +84,7 @@ export function createApp({ serveClient = true, beforeApi } = {}) {
   app.use('/api/reports', protect, reportRoutes);
   app.use('/api/uploads', protect, uploadRoutes);
   app.use('/api/notifications', protect, notifications);
+  app.use('/api/push', protect, pushRoutes);
   app.use('/api/announcements', protect, announcements);
   app.use('/api/activity', protect, activity);
 

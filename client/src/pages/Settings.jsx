@@ -5,6 +5,7 @@ import { api, errMsg } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Avatar, Button, Card, CardHeader, Field, Input, KeyValue, PageHeader } from '../components/ui';
 import FileUpload from '../components/FileUpload';
+import { PushCard } from '../components/PushSettings';
 import { DAYS, fmtDate, fmtHHMM } from '../lib/format';
 
 /** Starts again when the saved profile changes, so the form never keeps old details. */
@@ -75,6 +76,8 @@ function SettingsForm() {
             <div className="flex justify-end"><Button icon={Save} loading={busy === 'profile'} onClick={saveProfile}>Save profile</Button></div>
           </div>
         </Card>
+        <div className="space-y-6">
+        <PushCard />
         <Card className="h-fit">
           <CardHeader icon={KeyRound} title="Change password" />
           <form onSubmit={changePassword} className="space-y-4 px-5 pb-5">
@@ -84,6 +87,7 @@ function SettingsForm() {
             <div className="flex justify-end"><Button type="submit" loading={busy === 'pw'}>Update password</Button></div>
           </form>
         </Card>
+        </div>
       </div>
     </div>
   );

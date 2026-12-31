@@ -257,6 +257,17 @@ notificationSchema.index({ user: 1, createdAt: -1 });
 notificationSchema.index({ user: 1, key: 1 });
 export const Notification = model('Notification', notificationSchema);
 
+/** A browser or phone where someone turned notifications on. */
+const pushDeviceSchema = new Schema(
+  {
+    user: { type: ObjectId, ref: 'User', required: true, index: true },
+    endpoint: { type: String, required: true, unique: true },
+    keys: { p256dh: { type: String, required: true }, auth: { type: String, required: true } },
+  },
+  { timestamps: true }
+);
+export const PushDevice = model('PushDevice', pushDeviceSchema);
+
 /* ------------------------------ Announcement ---------------------------- */
 const announcementSchema = new Schema(
   {

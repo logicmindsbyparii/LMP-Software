@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { turnOffPush } from '../lib/push';
 import { api, clearCache, TOKEN_KEY } from '../api/client';
 
 const AuthContext = createContext(null);
@@ -47,7 +48,9 @@ export function AuthProvider({ children }) {
     return data.user;
   }, []);
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
+    // Stop alerts on this device first, but never keep someone from signing out.
+    await Promise.race([turnOffPush().catch(() => {}), new Promise((r) => setTimeout(r, 2500))]);
     clearCache();
     localStorage.removeItem(TOKEN_KEY);
     setToken(null);

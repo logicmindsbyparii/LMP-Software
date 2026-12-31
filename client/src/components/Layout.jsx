@@ -9,6 +9,7 @@ import { useRealtime } from '../context/RealtimeContext';
 import { api } from '../api/client';
 import { Avatar, cx, EmptyState, Spinner } from './ui';
 import { Logo, LogoMark, LogoTile } from './Brand';
+import { PushBanner } from './PushSettings';
 import CommandPalette from './CommandPalette';
 import { ago } from '../lib/format';
 
@@ -324,6 +325,7 @@ export default function Layout() {
             <UserMenu />
           </div>
         </header>
+        <PushBanner />
         <main key={location.pathname} className="mx-auto max-w-[1560px] animate-page px-4 pt-4 pb-32 sm:px-6 lg:px-8 lg:pt-6 lg:pb-10">
           <Outlet />
         </main>
