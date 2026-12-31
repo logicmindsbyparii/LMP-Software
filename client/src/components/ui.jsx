@@ -6,6 +6,7 @@ import { STATUS_LABEL, STATUS_TONE, TONES } from '../lib/constants';
 import { initials } from '../lib/format';
 import { useCountUp } from '../lib/motion';
 import { SoftIcon, SoftLoader } from './Dial';
+import { DateTimeInput, PICKER_TYPES, Select } from './Pickers';
 
 export const cx = clsx;
 
@@ -148,24 +149,9 @@ export function Field({ label, hint, error, required, children, className }) {
   );
 }
 
-export const Input = ({ className, ...p }) => <input className={cx('input', className)} {...p} />;
+export const Input = ({ className, ...p }) => (PICKER_TYPES.includes(p.type) ? <DateTimeInput className={className} {...p} /> : <input className={cx('input', className)} {...p} />);
 export const Textarea = ({ className, rows = 3, ...p }) => <textarea rows={rows} className={cx('input resize-y', className)} {...p} />;
-export function Select({ className, options = [], placeholder, ...p }) {
-  return (
-    <select className={cx('input pr-8', className)} {...p}>
-      {placeholder !== undefined && <option value="">{placeholder}</option>}
-      {options.map((o) => {
-        const v = typeof o === 'object' ? o.value : o;
-        const l = typeof o === 'object' ? o.label : o;
-        return (
-          <option key={v} value={v}>
-            {l}
-          </option>
-        );
-      })}
-    </select>
-  );
-}
+export { Select };
 
 export function SearchInput({ value, onChange, placeholder = 'Search…', className }) {
   return (
