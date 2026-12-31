@@ -9,7 +9,7 @@ const newPassword = () => crypto.randomBytes(9).toString('base64url');
 // Default team and office timings. Departments are an initial guess – change them in Employees.
 const EMPLOYEES = [
   { name: 'Dax', start: '12:00', end: '18:00', dept: 'DEV', designation: 'Developer', adminAlerts: true },
-  { name: 'Hemil', start: '11:30', end: '18:00', dept: 'DEV', designation: 'Developer', canAssign: true, adminAlerts: true },
+  { name: 'Hemil', start: '11:30', end: '18:00', dept: 'DEV', designation: 'Developer', canAssign: true, canSetTimes: true, adminAlerts: true },
   { name: 'Maan', start: '11:30', end: '18:00', dept: 'DEV', designation: 'Developer' },
   { name: 'Harshni', start: '11:00', end: '18:00', dept: 'DEV', designation: 'Developer' },
   { name: 'Vrushti', start: '11:00', end: '18:00', dept: 'MKT', designation: 'Marketing Executive', canAssign: true },
@@ -47,6 +47,7 @@ export async function ensureSeed() {
       department: byCode[e.dept],
       designation: e.designation,
       canAssign: !!e.canAssign,
+      canSetTimes: !!e.canSetTimes,
       adminAlerts: !!e.adminAlerts,
       schedule: { start: e.start, end: e.end },
       weeklyOff: [0],

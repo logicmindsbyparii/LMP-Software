@@ -6,7 +6,7 @@ import { allow } from '../middleware/auth.js';
 import { adminIds, logActivity, notify, notifyAdmins } from '../utils/activity.js';
 import { emitChange } from '../utils/realtime.js';
 import { buildAttendance, computeAttendance, holidayKeys, liveState, liveWorkedMinutes } from '../utils/attendance.js';
-import { assertCanSeeUser, scopedUsers, userScope } from '../utils/access.js';
+import { assertCanSeeUser, isAdmin, scopedUsers, userScope } from '../utils/access.js';
 import { currentMonth, dateKey, dayOfWeek, isDateKey, isMonth, monthRange, toMinutes, minutesOfDay } from '../utils/time.js';
 import { applyShift, dayShifts, shiftOn } from '../utils/dayShift.js';
 import { env } from '../config/env.js';
@@ -172,7 +172,19 @@ async function applyCorrection(req, rec, user) {
 }
 
 /* ------------------- Times for one day only (e.g. half day) ---------------- */
-router.get('/day-shifts', allow('admin'), async (_req, res) => {
+const mayChangeTimes = (req, _res, next) => {
+  if (!isAdmin(req.user) && !req.user.canSetTimes) throw new ApiError(403, 'You do not have permission for this action');
+  next();
+};
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const staff = () => User.find({ role: { $ne: 'admin' }, status: { $in: ['active', 'on-leave'] } }).select('name avatar department schedule').sort({ name: 1 });
+
+/** The people whose times can be changed, with their regular shift. */
+router.get('/shift-people', mayChangeTimes, async (_req, res) => {
+  res.json(await staff().populate('department', 'name code').lean());
+});
+
+router.get('/day-shifts', mayChangeTimes, async (_req, res) => {
   res.json(await DayShift.find({ date: { $gte: dateKey() } }).populate('user', 'name avatar').sort({ date: 1 }).limit(100).lean());
 });
 
@@ -185,21 +197,28 @@ async function refreshRecord(user, date) {
   await rec.save();
 }
 
-function announceShift(req, user, date, times) {
-  const regular = `${clockText(user.schedule.start)} to ${clockText(user.schedule.end)}`;
+const regularTime = (user) => `${clockText(user.schedule.start)} to ${clockText(user.schedule.end)}`;
+
+function tellPerson(user, date, times) {
+  const regular = regularTime(user);
   notify(user._id, { type: 'attendance', title: times ? 'Your time was changed for one day' : 'Regular time again', message: times ? `${dayText(date)}: ${times}. After that your regular time applies, ${regular}.` : `${dayText(date)}: your regular time applies, ${regular}.`, link: '/attendance' });
-  notifyAdmins({ by: [req.user._id, user._id], type: 'attendance', title: times ? 'Time changed for one day' : 'Regular time again', message: `${user.name}, ${dayText(date)}: ${times || regular}`, link: '/attendance' });
 }
 
-router.put('/day-shifts', allow('admin'), async (req, res) => {
+function announceShift(req, user, date, times) {
+  tellPerson(user, date, times);
+  notifyAdmins({ by: [req.user._id, user._id], type: 'attendance', title: times ? 'Time changed for one day' : 'Regular time again', message: `${user.name}, ${dayText(date)}: ${times || regularTime(user)}, set by ${req.user.name}`, link: '/attendance' });
+}
+
+router.put('/day-shifts', mayChangeTimes, async (req, res) => {
   const { user: userId, date, start, end, note } = req.body;
   const halfDay = req.body.halfDay !== false;
   if (!isDateKey(date) || date < dateKey()) throw new ApiError(400, 'Choose today or a later date');
-  if (![start, end].every((t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t))) throw new ApiError(400, 'Enter a start and an end time');
+  if (!isAdmin(req.user) && String(userId) === String(req.user._id)) throw new ApiError(403, 'Ask an admin to change your own time');
+  if (![start, end].every((t) => TIME.test(t))) throw new ApiError(400, 'Enter a start and an end time');
   if (toMinutes(end) <= toMinutes(start)) throw new ApiError(400, 'The end time must be after the start time');
   const user = await User.findById(userId);
   if (!user || user.role === 'admin' || user.status === 'terminated') throw new ApiError(400, 'Choose an employee');
-  const saved = await DayShift.findOneAndUpdate({ user: user._id, date }, { start, end, halfDay, note: String(note || '').trim().slice(0, 200), by: req.user._id }, { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true });
+  const saved = await DayShift.findOneAndUpdate({ user: user._id, date }, { $set: { start, end, halfDay, everyone: false, note: String(note || '').trim().slice(0, 200), by: req.user._id }, $unset: { before: 1 } }, { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true });
   await refreshRecord(user, date);
   const times = `${clockText(start)} to ${clockText(end)}${halfDay ? ' (half day)' : ''}`;
   logActivity(req, 'update', 'attendance', saved._id, `Changed ${user.name}'s time for ${dayText(date)}: ${times}`);
@@ -208,10 +227,71 @@ router.put('/day-shifts', allow('admin'), async (req, res) => {
   res.json(saved);
 });
 
-router.delete('/day-shifts/:id', allow('admin'), async (req, res) => {
+const giveBack = (s) => DayShift.updateOne({ _id: s._id }, { $set: { end: s.before.end, halfDay: s.before.halfDay, note: s.before.note || '', everyone: false }, $unset: { before: 1 } });
+
+// One check-out time for the whole office on one day. Everyone still starts at their own time.
+router.put('/day-shifts/everyone', mayChangeTimes, async (req, res) => {
+  const { date, end } = req.body;
+  const halfDay = req.body.halfDay !== false;
+  const note = String(req.body.note || '').trim().slice(0, 200);
+  if (!isDateKey(date) || date < dateKey()) throw new ApiError(400, 'Choose today or a later date');
+  if (!TIME.test(end)) throw new ApiError(400, 'Enter a check-out time');
+  const users = await staff();
+  const own = new Map((await DayShift.find({ user: { $in: users.map((u) => u._id) }, date }).lean()).map((s) => [String(s.user), s]));
+  const changed = [];
+  const skipped = []; // their day starts at or after that time
+  await Promise.all(users.map(async (u) => {
+    const mine = own.get(String(u._id));
+    const start = mine?.start || u.schedule?.start;
+    if (toMinutes(end) <= toMinutes(start)) return skipped.push(u);
+    const before = mine?.everyone ? mine.before : mine && { end: mine.end, halfDay: mine.halfDay, note: mine.note };
+    if (before?.end && before.end <= end) {
+      // Already leaves earlier: their own change stays.
+      if (mine.everyone) {
+        await giveBack(mine);
+        await refreshRecord(u, date);
+      }
+      return;
+    }
+    await DayShift.findOneAndUpdate({ user: u._id, date }, { $set: { start, end, halfDay, note, everyone: true, by: req.user._id, ...(before && { before }) } }, { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true });
+    await refreshRecord(u, date);
+    changed.push({ u, times: `${clockText(start)} to ${clockText(end)}${halfDay ? ' (half day)' : ''}` });
+  }));
+  if (!changed.length) throw new ApiError(400, 'Nobody works past that time on this day');
+  const text = `${dayText(date)}: check-out for everyone at ${clockText(end)}${halfDay ? ' (half day)' : ''}`;
+  logActivity(req, 'update', 'attendance', null, text);
+  for (const { u, times } of changed) if (String(u._id) !== String(req.user._id)) tellPerson(u, date, times);
+  notifyAdmins({ by: [req.user._id, ...changed.map(({ u }) => u._id)], type: 'attendance', title: 'Time changed for everyone', message: `${text}, set by ${req.user.name}`, link: '/attendance' });
+  emitChange('attendance');
+  res.json({ changed: changed.length, skipped: skipped.map((u) => u.name) });
+});
+
+/** Undo the change for everyone: people get back their own change for that day, or their regular time. */
+router.delete('/day-shifts/everyone/:date', mayChangeTimes, async (req, res) => {
+  const { date } = req.params;
+  if (!isDateKey(date) || date < dateKey()) throw new ApiError(400, 'That day is over. Correct the attendance record instead');
+  const list = await DayShift.find({ date, everyone: true });
+  if (!list.length) throw new ApiError(404, 'This change was already removed');
+  const users = await User.find({ _id: { $in: list.map((s) => s.user) } });
+  await Promise.all(list.map(async (s) => {
+    if (s.before?.end) await giveBack(s);
+    else await s.deleteOne();
+    const u = users.find((x) => String(x._id) === String(s.user));
+    if (!u) return;
+    await refreshRecord(u, date);
+    if (String(u._id) !== String(req.user._id)) tellPerson(u, date, s.before?.end && `${clockText(s.start)} to ${clockText(s.before.end)}${s.before.halfDay ? ' (half day)' : ''}`);
+  }));
+  logActivity(req, 'delete', 'attendance', null, `${dayText(date)}: regular time again for everyone`);
+  notifyAdmins({ by: [req.user._id, ...users.map((u) => u._id)], type: 'attendance', title: 'Regular time again', message: `${dayText(date)}: regular time again for everyone, set by ${req.user.name}`, link: '/attendance' });
+  emitChange('attendance');
+  res.json({ message: 'Regular time applies again' });
+});
+
+router.delete('/day-shifts/:id', mayChangeTimes, async (req, res) => {
   const shift = await DayShift.findById(req.params.id);
   if (!shift) throw new ApiError(404, 'This change was already removed');
   if (shift.date < dateKey()) throw new ApiError(400, 'That day is over. Correct the attendance record instead');
+  if (!isAdmin(req.user) && String(shift.user) === String(req.user._id)) throw new ApiError(403, 'Ask an admin to change your own time');
   await shift.deleteOne();
   const user = await User.findById(shift.user);
   if (user) {

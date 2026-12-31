@@ -42,6 +42,8 @@ export default function Attendance() {
 
 /* ------------------------------- Employee -------------------------------- */
 function MyAttendance() {
+  const { user, isStaff } = useAuth();
+  const [changing, setChanging] = useState(false);
   const [month, setMonth] = useState(monthKey());
   const { data, loading } = useApi('/attendance/calendar', { params: { month }, topics: ['attendance', 'leaves', 'calendar'] });
   const s = data?.summary || {};
@@ -49,6 +51,12 @@ function MyAttendance() {
 
   return (
     <div className="space-y-6">
+      {!isStaff && user.canSetTimes && (
+        <div>
+          <Button variant="secondary" icon={Timer} onClick={() => setChanging(true)}>Half day / change time</Button>
+          <DayShiftModal open={changing} everyone onClose={() => setChanging(false)} />
+        </div>
+      )}
       <div className="grid gap-6 lg:grid-cols-3">
         <CheckInPanel />
         <Card className="p-5 lg:col-span-2">{loading && !data ? <PageLoader /> : <AttendanceCalendar month={month} onMonth={setMonth} days={data?.days} />}</Card>
@@ -170,7 +178,8 @@ function ShiftRail({ row, scale }) {
 const isLate = (rec) => !!rec?.checkIn && (rec.status === 'late' || (rec.halfDay && rec.lateMinutes > 10));
 
 function LiveBoard() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, user } = useAuth();
+  const mayChange = isAdmin || !!user.canSetTimes;
   const [department, setDepartment] = useState('');
   const { data: depts } = useDepartments();
   const { data, loading, error, reload } = useApi('/attendance/live', { params: { department: department || undefined }, topics: ['attendance', 'users', 'leaves'] });
@@ -204,7 +213,7 @@ function LiveBoard() {
         <div className="flex flex-wrap items-center gap-3 px-5 py-4">
           <h2 className="flex items-center gap-2.5 text-[17px] font-bold tracking-[-0.025em]"><Radio className="size-[18px] text-emerald-600" /> {fmtDate(data.date, 'EEEE, dd MMMM')}</h2>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            {isAdmin && <Button variant="secondary" icon={Timer} onClick={() => setChanging({})}>Half day / change time</Button>}
+            {mayChange && <Button variant="secondary" icon={Timer} onClick={() => setChanging({})}>Half day / change time</Button>}
             <Select value={filter} onChange={(e) => setFilter(e.target.value)} className="w-44" options={[{ value: 'all', label: `Everyone (${rows.length})` }, { value: 'working', label: `Working (${groups.working.length})` }, { value: 'out', label: `Checked out (${groups.out.length})` }, { value: 'missing', label: `Not in (${groups.missing.length})` }, { value: 'off', label: `Off / leave (${groups.off.length})` }]} />
             {isAdmin && <Select value={department} onChange={(e) => setDepartment(e.target.value)} className="w-44" placeholder="All departments" options={depts.map((d) => ({ value: d._id, label: d.name }))} />}
           </div>
@@ -221,7 +230,7 @@ function LiveBoard() {
                   <td><StatusBadge status={r.state} /></td>
                   <td><ShiftRail row={r} scale={scale} /></td>
                   <td className="whitespace-nowrap text-muted tabular">
-                    {isAdmin ? <button type="button" title="Change the time for one day" onClick={() => setChanging({ user: r.user._id })} className="underline decoration-dotted underline-offset-4 hover:text-brand-700">{fmtHHMM(r.schedule?.start)}</button> : fmtHHMM(r.schedule?.start)}
+                    {mayChange ? <button type="button" title="Change the time for one day" onClick={() => setChanging({ user: r.user._id })} className="underline decoration-dotted underline-offset-4 hover:text-brand-700">{fmtHHMM(r.schedule?.start)}</button> : fmtHHMM(r.schedule?.start)}
                     {r.schedule?.oneDay && <span className="block text-[11.5px] font-bold text-brand-700">{r.schedule.halfDay ? 'Half day' : 'Today only'}</span>}
                   </td>
                   <td className="whitespace-nowrap tabular">{r.record?.checkIn ? fmtTime(r.record.checkIn) : '—'}</td>
@@ -237,7 +246,7 @@ function LiveBoard() {
           {!groups[filter].length && <EmptyState compact title="No one in this group" />}
         </div>
       </Card>
-      {isAdmin && <DayShiftModal open={!!changing} userId={changing?.user} onClose={() => setChanging(null)} onSaved={() => reload(true)} />}
+      {mayChange && <DayShiftModal open={!!changing} userId={changing?.user} onClose={() => setChanging(null)} onSaved={() => reload(true)} />}
     </div>
   );
 }

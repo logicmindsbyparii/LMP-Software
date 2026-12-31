@@ -37,6 +37,7 @@ const userSchema = new Schema(
     password: { type: String, required: true, minlength: [6, 'Password must be at least 6 characters'], select: false },
     role: { type: String, enum: ROLES, default: 'employee' },
     canAssign: { type: Boolean, default: false }, // employee who may give tasks to their own team
+    canSetTimes: { type: Boolean, default: false }, // employee who may set half days and one-day times for everyone
     adminAlerts: { type: Boolean, default: false }, // also gets every notification that goes to an admin
     department: { type: ObjectId, ref: 'Department' },
     designation: { type: String, trim: true, maxlength: 80 },
@@ -122,6 +123,8 @@ const dayShiftSchema = new Schema(
     start: { type: String, required: true, match: [TIME, 'Start time must be HH:mm'] },
     end: { type: String, required: true, match: [TIME, 'End time must be HH:mm'] },
     halfDay: { type: Boolean, default: true },
+    everyone: { type: Boolean, default: false }, // set for the whole office at once
+    before: { type: new Schema({ end: String, halfDay: Boolean, note: String }, { _id: false }) }, // this person's own change, back again when the one for everyone is removed
     note: { type: String, trim: true, maxlength: 200 },
     by: { type: ObjectId, ref: 'User' },
   },

@@ -117,7 +117,7 @@ export default function Employees() {
   );
 }
 
-const EMPTY = { name: '', employeeId: '', email: '', password: '', role: 'employee', canAssign: false, adminAlerts: false, department: '', designation: '', phone: '', avatar: '', joiningDate: toInputDate(new Date()), schedule: { start: '11:00', end: '18:00' }, weeklyOff: [0], status: 'active' };
+const EMPTY = { name: '', employeeId: '', email: '', password: '', role: 'employee', canAssign: false, canSetTimes: false, adminAlerts: false, department: '', designation: '', phone: '', avatar: '', joiningDate: toInputDate(new Date()), schedule: { start: '11:00', end: '18:00' }, weeklyOff: [0], status: 'active' };
 
 export function EmployeeFormModal({ user, onClose, onSaved }) {
   const { user: me } = useAuth();
@@ -179,6 +179,12 @@ export function EmployeeFormModal({ user, onClose, onSaved }) {
           <label className="flex items-center gap-2.5 text-[14px] font-semibold sm:col-span-2">
             <input type="checkbox" checked={!!form.canAssign} onChange={(e) => setForm((f) => ({ ...f, canAssign: e.target.checked }))} className="size-4" />
             Can assign tasks to their own team
+          </label>
+        )}
+        {form.role !== 'admin' && (
+          <label className="flex items-center gap-2.5 text-[14px] font-semibold sm:col-span-2">
+            <input type="checkbox" checked={!!form.canSetTimes} onChange={(e) => setForm((f) => ({ ...f, canSetTimes: e.target.checked }))} className="size-4" />
+            Can set half days and one-day times for everyone
           </label>
         )}
         {form.role !== 'admin' && (
