@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffec[&_td]:px-3 [&_th]:px-3 t, useState } from 'react';
 import { CalendarDays, Clock, History, Pencil, Plus, Radio, Timer, UserCheck, UserX, Zap } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api, errMsg } from '../api/client';
@@ -207,7 +207,7 @@ function LiveBoard() {
         <div className="overflow-x-auto scrollbar-thin">
           <Table className="[&_td]:px-3 [&_th]:px-3 [&_td:first-child]:pl-5 [&_th:first-child]:pl-5">
             <thead>
-              <tr><th>Employee</th><th>Status</th><th className="min-w-[190px]"><RailTicks scale={scale} /></th><th>Expected in</th><th>Actual in</th><th>Expected out</th><th>Actual out</th><th className="text-right">Late</th><th className="text-right">Breaks</th><th className="text-right">Worked</th></tr>
+              <tr><th>Employee</th><th>Status</th><th className="min-w-[150px]"><RailTicks scale={scale} /></th><th>Expected in</th><th>Actual in</th><th>Expected out</th><th>Actual out</th><th className="text-right">Late</th><th className="text-right">Breaks</th><th className="text-right">Worked</th></tr>
             </thead>
             <tbody>
               {groups[filter].map((r) => (
