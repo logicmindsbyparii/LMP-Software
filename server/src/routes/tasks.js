@@ -87,32 +87,45 @@ async function assertProject(req, project) {
   if (project && !(await Project.exists({ _id: project, ...projectScope(req.user) }))) throw new ApiError(400, 'Project not found, or you are not part of it');
 }
 
+/** "Dax, Hemil and Yash" */
+const nameList = (people) => people.map((p) => p.name).join(', ').replace(/, ([^,]*)$/, ' and $1');
+
+// `assignees` gives the same task to several people: each gets their own copy, with its own status and hours.
 // Admins and team leaders assign tasks. Employees add tasks for themselves; those with `canAssign` also give them to their team.
 router.post('/', async (req, res) => {
   const own = !isAdmin(req.user) && !isManager(req.user);
   const data = Object.fromEntries(FIELDS.filter((k) => req.body[k] !== undefined && req.body[k] !== '').map((k) => [k, req.body[k]]));
   if (own) {
     if (data.status && ![...EMPLOYEE_STATUSES, 'Assigned'].includes(data.status)) throw new ApiError(403, 'Your team leader marks tasks as Completed');
-    Object.assign(data, { assignee: data.assignee || req.user._id, department: deptId(req.user) || undefined });
+    Object.assign(data, { department: deptId(req.user) || undefined });
     await assertProject(req, data.project);
   }
-  if (!data.assignee) throw new ApiError(400, 'Every task must have an assigned employee');
-  const assignee = await assertAssignable(req, data.assignee);
+  const chosen = Array.isArray(req.body.assignees) ? req.body.assignees : [data.assignee];
+  const ids = [...new Set(chosen.filter(Boolean).map(String))];
+  if (!ids.length && own) ids.push(String(req.user._id));
+  if (!ids.length) throw new ApiError(400, 'Every task must have an assigned employee');
+  if (ids.length > 50) throw new ApiError(400, 'Choose at most 50 people at a time');
+  // Everyone is checked before anything is saved.
+  const people = await Promise.all(ids.map((id) => assertAssignable(req, id)));
   if (data.project && !(await Project.exists({ _id: data.project }))) throw new ApiError(400, 'Project not found');
-  const task = await Task.create({
+  const tasks = await Promise.all(people.map((assignee) => Task.create({
     ...data,
+    assignee: assignee._id,
     status: data.status || 'Assigned',
     department: data.department || assignee.department,
     assignedBy: req.user._id,
     assignedDate: new Date(),
-  });
-  logActivity(req, 'create', 'task', task._id, own && String(assignee._id) === String(req.user._id) ? `${req.user.name} added own task "${task.title}"` : `Assigned "${task.title}" to ${assignee.name}`);
+  })));
+  const [task] = tasks;
+  const link = `/tasks?open=${task._id}`;
+  const forSelf = people.length === 1 && String(people[0]._id) === String(req.user._id);
+  logActivity(req, 'create', 'task', task._id, own && forSelf ? `${req.user.name} added own task "${task.title}"` : `Assigned "${task.title}" to ${nameList(people)}`);
   if (own) {
-    const forSelf = String(assignee._id) === String(req.user._id);
-    notify(await leadersOf(req.user), { by: [req.user._id, assignee._id], type: 'task-update', title: 'New task added', message: forSelf ? `${req.user.name} added "${task.title}" to their own tasks` : `${req.user.name} gave "${task.title}" to ${assignee.name}`, link: `/tasks?open=${task._id}` });
+    notify(await leadersOf(req.user), { by: [req.user._id, ...people.map((p) => p._id)], type: 'task-update', title: 'New task added', message: forSelf ? `${req.user.name} added "${task.title}" to their own tasks` : `${req.user.name} gave "${task.title}" to ${nameList(people)}`, link });
   }
-  if (String(assignee._id) !== String(req.user._id)) {
-    notify(assignee._id, { type: 'task-assigned', title: 'New task assigned', message: `${req.user.name} assigned you "${task.title}"${task.deadline ? ` · due ${dayText(task.deadline)}` : ''}`, link: `/tasks?open=${task._id}` });
+  for (const t of tasks) {
+    if (String(t.assignee) === String(req.user._id)) continue;
+    notify(t.assignee, { type: 'task-assigned', title: 'New task assigned', message: `${req.user.name} assigned you "${t.title}"${t.deadline ? ` · due ${dayText(t.deadline)}` : ''}`, link: `/tasks?open=${t._id}` });
   }
   emitChange('tasks', 'projects', 'dashboard');
   res.status(201).json(await populate(Task.findById(task._id)));

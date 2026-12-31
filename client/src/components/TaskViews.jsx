@@ -10,7 +10,7 @@ import { ago, dueInfo, fmtDate, fmtDateTime, toInputDate } from '../lib/format';
 import FileUpload, { AttachmentList } from './FileUpload';
 import { Avatar, Badge, Button, Drawer, Field, Input, KeyValue, Modal, Select, Spinner, StatusBadge, Textarea, cx, useConfirm } from './ui';
 
-const EMPTY = { title: '', description: '', assignee: '', project: '', type: 'Feature', priority: 'Medium', status: 'Assigned', startDate: '', deadline: '', estimatedHours: '', attachments: [] };
+const EMPTY = { title: '', description: '', assignee: '', assignees: [], project: '', type: 'Feature', priority: 'Medium', status: 'Assigned', startDate: '', deadline: '', estimatedHours: '', attachments: [] };
 
 /** Create / edit task. Admins and team leaders assign to others; employees add tasks for themselves, and for their team when `canAssign` is on. Marketing tasks use a short form and only list the marketing team; development tasks only list developers. */
 export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketing, development }) {
@@ -39,7 +39,7 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
             deadline: toInputDate(task.deadline),
             estimatedHours: task.estimatedHours ?? '',
           }
-        : { ...EMPTY, ...(short && { type: 'Content' }), ...(self && { status: 'Not Started', assignee: user._id }), ...defaultsRef.current }
+        : { ...EMPTY, ...(short && { type: 'Content' }), ...(self && { status: 'Not Started', assignees: [user._id] }), ...defaultsRef.current }
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, task?._id]);
@@ -48,10 +48,11 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!form.assignee) return toast.error('Every task must have an assigned employee');
+    const people = assignable.map((o) => o.value).filter((id) => form.assignees.includes(id));
+    if (pick && !(task ? form.assignee : people.length)) return toast.error('Select at least one employee');
     setBusy(true);
     const payload = {
-      title: form.title, description: form.description, assignee: form.assignee, status: form.status,
+      title: form.title, description: form.description, ...(task ? { assignee: form.assignee } : { assignees: pick ? people : [user._id] }), status: form.status,
       startDate: form.startDate || '', deadline: form.deadline ? `${form.deadline}T18:00:00` : '',
     };
     if (given) delete payload.status;
@@ -59,7 +60,7 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
     else if (!task) Object.assign(payload, { type: form.type, project: form.project || '' });
     try {
       const r = task ? await api.put(`/tasks/${task._id}`, payload) : await api.post('/tasks', payload);
-      toast.success(task ? 'Task updated' : self ? 'Task added' : 'Task assigned');
+      toast.success(task ? 'Task updated' : people.length > 1 ? `Task given to ${people.length} people` : self ? 'Task added' : 'Task assigned');
       onSaved?.(r.data);
       onClose();
     } catch (err) {
@@ -92,7 +93,8 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
         <Field label="Description" className="sm:col-span-2">
           <Textarea rows={4} value={form.description} onChange={set('description')} placeholder="What needs to be done, acceptance criteria, links…" />
         </Field>
-        {pick && <Field label={self ? 'Who will do it' : 'Assigned employee'} required className={short ? 'sm:col-span-2' : undefined}>
+        {pick && !task && <PeoplePicker className="sm:col-span-2" label={self ? 'Who will do it' : 'Assigned employees'} users={(users || []).filter((u) => assignable.some((o) => o.value === u._id))} value={form.assignees} onChange={set('assignees')} />}
+        {pick && task && <Field label={self ? 'Who will do it' : 'Assigned employee'} required className={short ? 'sm:col-span-2' : undefined}>
           <Select value={form.assignee} onChange={set('assignee')} options={assignable} placeholder="Select employee" required />
         </Field>}
         {!short && <><Field label="Project">
@@ -121,6 +123,38 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
         </Field>}
       </form>
     </Modal>
+  );
+}
+
+/** Tick one or more people. */
+function PeoplePicker({ label, users, value, onChange, className }) {
+  const chosen = users.filter((u) => value.includes(u._id));
+  const all = users.length > 0 && chosen.length === users.length;
+  const teams = new Set(users.map((u) => u.department?._id)).size;
+  return (
+    <fieldset className={className}>
+      <div className="mb-2 flex items-center gap-3">
+        <legend className="label float-left mb-0!">{label} <span className="text-red-500">*</span></legend>
+        <span className="text-[12px] text-muted" aria-live="polite">{chosen.length ? `${chosen.length} selected` : 'Select one or more'}</span>
+        {users.length > 1 && <button type="button" onClick={() => onChange(all ? [] : users.map((u) => u._id))} className="ml-auto min-h-8 text-[12.5px] font-bold text-brand-700 hover:underline">{all ? 'Clear all' : 'Select all'}</button>}
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {users.map((u) => {
+          const on = value.includes(u._id);
+          return (
+            <label key={u._id} className={cx('flex min-h-11 cursor-pointer items-center gap-2.5 rounded-md border px-3 py-2 transition-colors has-focus-visible:ring-2 has-focus-visible:ring-brand-500', on ? 'border-brand-600 bg-brand-50' : 'border-line hover:border-brand-300')}>
+              <input type="checkbox" className="size-4 shrink-0 accent-brand-600 outline-none" checked={on} onChange={() => onChange(on ? value.filter((id) => id !== u._id) : [...value, u._id])} />
+              <Avatar user={u} size={24} />
+              <span className="min-w-0">
+                <span className="block truncate text-[13px] font-bold text-ink">{u.name}</span>
+                {teams > 1 && u.department && <span className="block truncate text-[11.5px] text-muted">{u.department.name}</span>}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+      {chosen.length > 1 && <p className="mt-2 text-[12px] text-muted">Each person gets their own copy, with its own status and hours.</p>}
+    </fieldset>
   );
 }
 
