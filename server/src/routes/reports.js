@@ -6,7 +6,7 @@ import { ApiError } from '../middleware/error.js';
 import { allow } from '../middleware/auth.js';
 import { scopedUsers, isManager, deptId } from '../utils/access.js';
 import { buildAttendance } from '../utils/attendance.js';
-import { currentMonth, dateKey, hhmm, hours, isDateKey, isMonth, monthRange, round1, addDays, toMinutes } from '../utils/time.js';
+import { currentMonth, dateKey, hhmm, hours, isDateKey, isMonth, monthRange, round1, addDays } from '../utils/time.js';
 import { projectScope, withStats } from './projects.js';
 import { logActivity } from '../utils/activity.js';
 
@@ -67,8 +67,8 @@ const REPORTS = {
         const r = d.record;
         return {
           employee: u.name, employeeId: u.employeeId, department: deptName(u),
-          expectedIn: r?.expectedIn || u.schedule?.start, actualIn: r?.checkIn ? hhmm(new Date(r.checkIn)) : '—',
-          expectedOut: r?.expectedOut || u.schedule?.end, actualOut: r?.checkOut ? hhmm(new Date(r.checkOut)) : r?.checkIn ? 'Working' : '—',
+          expectedIn: r?.expectedIn || d.shift?.start || u.schedule?.start, actualIn: r?.checkIn ? hhmm(new Date(r.checkIn)) : '—',
+          expectedOut: r?.expectedOut || d.shift?.end || u.schedule?.end, actualOut: r?.checkOut ? hhmm(new Date(r.checkOut)) : r?.checkIn ? 'Working' : '—',
           late: r?.lateMinutes || 0, early: r?.earlyMinutes || 0, breaks: r?.breakMinutes || 0,
           worked: hours(r?.workedMinutes), overtime: hours(r?.overtimeMinutes), status: STATUS_LABEL[d.status] || '—',
         };
@@ -164,7 +164,7 @@ const REPORTS = {
       const rows = users.map((u) => {
         const s = att.get(String(u._id)).summary;
         const days = s.present + s.halfDay;
-        const expected = round1(((toMinutes(u.schedule?.end) - toMinutes(u.schedule?.start)) * s.workingDays) / 60);
+        const expected = hours(s.expectedMinutes);
         const worked = hours(s.workedMinutes);
         return { employee: u.name, department: deptName(u), shift: `${u.schedule?.start}–${u.schedule?.end}`, days, worked, avg: days ? round1(worked / days) : 0, expected, diff: round1(worked - expected), overtime: hours(s.overtimeMinutes), missing: s.missingCheckout };
       });

@@ -1,6 +1,6 @@
-import { dayText, durationText, timeText } from '../utils/text.js';
+import { clockText, dayText, durationText, timeText } from '../utils/text.js';
 import { Router } from 'express';
-import { Attendance, Leave, User, ATTENDANCE_STATUSES } from '../models/index.js';
+import { Attendance, DayShift, Leave, User, ATTENDANCE_STATUSES } from '../models/index.js';
 import { ApiError } from '../middleware/error.js';
 import { allow } from '../middleware/auth.js';
 import { adminIds, logActivity, notify, notifyAdmins } from '../utils/activity.js';
@@ -8,6 +8,7 @@ import { emitChange } from '../utils/realtime.js';
 import { buildAttendance, computeAttendance, holidayKeys, liveState, liveWorkedMinutes } from '../utils/attendance.js';
 import { assertCanSeeUser, scopedUsers, userScope } from '../utils/access.js';
 import { currentMonth, dateKey, dayOfWeek, isDateKey, isMonth, monthRange, toMinutes, minutesOfDay } from '../utils/time.js';
+import { applyShift, dayShifts, shiftOn } from '../utils/dayShift.js';
 import { env } from '../config/env.js';
 
 const router = Router();
@@ -16,7 +17,7 @@ const todayRecord = (userId) => Attendance.findOne({ user: userId, date: dateKey
 
 async function respondToday(req, res) {
   const rec = await todayRecord(req.user._id);
-  res.json({ record: rec, schedule: req.user.schedule, workedMinutes: liveWorkedMinutes(rec), serverTime: new Date() });
+  res.json({ record: rec, schedule: await shiftOn(req.user), workedMinutes: liveWorkedMinutes(rec), serverTime: new Date() });
 }
 
 /* ------------------------------ Self service ----------------------------- */
@@ -31,10 +32,12 @@ router.post('/check-in', async (req, res) => {
   rec.checkIn = new Date();
   rec.checkInIp = req.ip;
   if (rec.status === 'absent') rec.status = 'present';
+  applyShift(rec, await shiftOn(req.user, date));
   computeAttendance(rec, req.user.schedule);
   await rec.save();
-  logActivity(req, 'check-in', 'attendance', rec._id, `${req.user.name} checked in at ${timeText(rec.checkIn)}${rec.status === 'late' ? ` (late by ${durationText(rec.lateMinutes)})` : ''}`);
-  notify((await adminIds()).filter((id) => String(id) !== String(req.user._id)), { by: req.user._id, type: 'attendance', title: 'Check-in', message: `${req.user.name} checked in at ${timeText(rec.checkIn)}${rec.status === 'late' ? `, ${durationText(rec.lateMinutes)} late` : ''}`, link: '/attendance' });
+  const isLate = rec.lateMinutes > env.lateGraceMinutes;
+  logActivity(req, 'check-in', 'attendance', rec._id, `${req.user.name} checked in at ${timeText(rec.checkIn)}${isLate ? ` (late by ${durationText(rec.lateMinutes)})` : ''}`);
+  notify((await adminIds()).filter((id) => String(id) !== String(req.user._id)), { by: req.user._id, type: 'attendance', title: 'Check-in', message: `${req.user.name} checked in at ${timeText(rec.checkIn)}${isLate ? `, ${durationText(rec.lateMinutes)} late` : ''}`, link: '/attendance' });
   emitChange('attendance');
   return respondToday(req, res);
 });
@@ -95,22 +98,24 @@ router.get('/live', allow('admin', 'manager'), async (req, res) => {
   const date = dateKey();
   const users = await scopedUsers(req.user, { department: req.query.department });
   const ids = users.map((u) => u._id);
-  const [records, leaves, holidays] = await Promise.all([
+  const [records, leaves, holidays, shifts] = await Promise.all([
     Attendance.find({ user: { $in: ids }, date }).lean(),
     Leave.find({ user: { $in: ids }, status: 'approved', from: { $lte: date }, to: { $gte: date } }).lean(),
     holidayKeys(date, date),
+    dayShifts(ids, date),
   ]);
   const recMap = new Map(records.map((r) => [String(r.user), r]));
   const now = new Date();
   const rows = users.map((u) => {
     const rec = recMap.get(String(u._id)) || null;
+    const schedule = shifts.get(String(u._id)) || u.schedule;
     const onLeave = leaves.some((l) => String(l.user) === String(u._id));
     const weeklyOff = (u.weeklyOff || []).includes(dayOfWeek(date));
     let state = liveState(rec, { onLeave, weeklyOff, holiday: holidays.has(date) });
-    if (state === 'not-checked-in' && minutesOfDay(now) > toMinutes(u.schedule?.start) + env.lateGraceMinutes) state = 'absent';
+    if (state === 'not-checked-in' && minutesOfDay(now) > toMinutes(schedule?.start) + env.lateGraceMinutes) state = 'absent';
     return {
       user: { _id: u._id, name: u.name, avatar: u.avatar, designation: u.designation, employeeId: u.employeeId, department: u.department },
-      schedule: u.schedule,
+      schedule,
       record: rec,
       state,
       workedMinutes: liveWorkedMinutes(rec, now),
@@ -166,6 +171,58 @@ async function applyCorrection(req, rec, user) {
   return rec;
 }
 
+/* ------------------- Times for one day only (e.g. half day) ---------------- */
+router.get('/day-shifts', allow('admin'), async (_req, res) => {
+  res.json(await DayShift.find({ date: { $gte: dateKey() } }).populate('user', 'name avatar').sort({ date: 1 }).limit(100).lean());
+});
+
+/** Today's record follows the times right away when the person has already checked in. */
+async function refreshRecord(user, date) {
+  const rec = await Attendance.findOne({ user: user._id, date });
+  if (!rec) return;
+  applyShift(rec, await shiftOn(user, date));
+  computeAttendance(rec, user.schedule);
+  await rec.save();
+}
+
+function announceShift(req, user, date, times) {
+  const regular = `${clockText(user.schedule.start)} to ${clockText(user.schedule.end)}`;
+  notify(user._id, { type: 'attendance', title: times ? 'Your time was changed for one day' : 'Regular time again', message: times ? `${dayText(date)}: ${times}. After that your regular time applies, ${regular}.` : `${dayText(date)}: your regular time applies, ${regular}.`, link: '/attendance' });
+  notifyAdmins({ by: [req.user._id, user._id], type: 'attendance', title: times ? 'Time changed for one day' : 'Regular time again', message: `${user.name}, ${dayText(date)}: ${times || regular}`, link: '/attendance' });
+}
+
+router.put('/day-shifts', allow('admin'), async (req, res) => {
+  const { user: userId, date, start, end, note } = req.body;
+  const halfDay = req.body.halfDay !== false;
+  if (!isDateKey(date) || date < dateKey()) throw new ApiError(400, 'Choose today or a later date');
+  if (![start, end].every((t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t))) throw new ApiError(400, 'Enter a start and an end time');
+  if (toMinutes(end) <= toMinutes(start)) throw new ApiError(400, 'The end time must be after the start time');
+  const user = await User.findById(userId);
+  if (!user || user.role === 'admin' || user.status === 'terminated') throw new ApiError(400, 'Choose an employee');
+  const saved = await DayShift.findOneAndUpdate({ user: user._id, date }, { start, end, halfDay, note: String(note || '').trim().slice(0, 200), by: req.user._id }, { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true });
+  await refreshRecord(user, date);
+  const times = `${clockText(start)} to ${clockText(end)}${halfDay ? ' (half day)' : ''}`;
+  logActivity(req, 'update', 'attendance', saved._id, `Changed ${user.name}'s time for ${dayText(date)}: ${times}`);
+  announceShift(req, user, date, times);
+  emitChange('attendance');
+  res.json(saved);
+});
+
+router.delete('/day-shifts/:id', allow('admin'), async (req, res) => {
+  const shift = await DayShift.findById(req.params.id);
+  if (!shift) throw new ApiError(404, 'This change was already removed');
+  if (shift.date < dateKey()) throw new ApiError(400, 'That day is over. Correct the attendance record instead');
+  await shift.deleteOne();
+  const user = await User.findById(shift.user);
+  if (user) {
+    await refreshRecord(user, shift.date);
+    logActivity(req, 'delete', 'attendance', shift._id, `${user.name}: regular time again on ${dayText(shift.date)}`);
+    announceShift(req, user, shift.date);
+  }
+  emitChange('attendance');
+  res.json({ message: 'Regular time applies again' });
+});
+
 router.put('/:id', allow('admin'), async (req, res) => {
   const rec = await Attendance.findById(req.params.id);
   if (!rec) throw new ApiError(404, 'Attendance record not found');
@@ -181,7 +238,10 @@ router.post('/manual', allow('admin'), async (req, res) => {
   const user = await User.findById(userId);
   if (!user) throw new ApiError(404, 'Employee not found');
   let rec = await Attendance.findOne({ user: user._id, date });
-  if (!rec) rec = new Attendance({ user: user._id, date, department: user.department, expectedIn: user.schedule.start, expectedOut: user.schedule.end });
+  if (!rec) {
+    rec = new Attendance({ user: user._id, date, department: user.department });
+    applyShift(rec, await shiftOn(user, date));
+  }
   res.status(201).json(await applyCorrection(req, rec, user));
 });
 

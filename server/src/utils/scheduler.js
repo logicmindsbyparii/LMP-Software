@@ -1,8 +1,9 @@
-import { dayText, timeText } from './text.js';
+import { clockText, dayText, timeText } from './text.js';
 import { env } from '../config/env.js';
 import { Task, User, Attendance, Leave, DailyReport } from '../models/index.js';
 import { notify, notifyAdmins } from './activity.js';
 import { emitChange } from './realtime.js';
+import { dayShifts } from './dayShift.js';
 import { holidayKeys } from './attendance.js';
 import { dateKey, dayOfWeek, minutesOfDay, toMinutes } from './time.js';
 
@@ -35,10 +36,11 @@ async function attendanceReminders() {
   const now = minutesOfDay(new Date());
   if ((await holidayKeys(date, date)).has(date)) return;
   const users = await User.find({ status: 'active', role: { $ne: 'admin' } }).lean();
-  const [records, leaves, reports] = await Promise.all([
+  const [records, leaves, reports, shifts] = await Promise.all([
     Attendance.find({ date }).lean(),
     Leave.find({ status: 'approved', from: { $lte: date }, to: { $gte: date } }).lean(),
     DailyReport.find({ date }).select('user').lean(),
+    dayShifts(users.map((u) => u._id), date),
   ]);
   const rec = new Map(records.map((r) => [String(r.user), r]));
   const onLeave = new Set(leaves.map((l) => String(l.user)));
@@ -48,16 +50,17 @@ async function attendanceReminders() {
     const id = String(u._id);
     if (onLeave.has(id) || (u.weeklyOff || []).includes(dayOfWeek(date))) continue;
     const r = rec.get(id);
-    const start = toMinutes(u.schedule?.start);
-    const end = toMinutes(u.schedule?.end);
+    const shift = shifts.get(id) || u.schedule;
+    const start = toMinutes(shift?.start);
+    const end = toMinutes(shift?.end);
     if (!r?.checkIn && now >= start + 15 && now < end) {
-      await notify(u._id, { type: 'attendance', title: 'Attendance reminder', message: `Your shift started at ${u.schedule.start}. Don't forget to check in.`, link: '/attendance', key: `checkin-${date}` });
+      await notify(u._id, { type: 'attendance', title: 'Attendance reminder', message: `Your shift started at ${clockText(shift.start)}. Don't forget to check in.`, link: '/attendance', key: `checkin-${date}` });
     }
     if (r?.checkIn && !reported.has(id) && now >= end - 30) {
       await notify(u._id, { type: 'report', title: 'Daily report reminder', message: 'Please submit your daily work report before you leave.', link: '/daily-reports', key: `report-${date}` });
     }
     if (r?.checkIn && !r.checkOut && now >= end + 60) {
-      await notify(u._id, { type: 'attendance', title: 'Check-out reminder', message: `Your shift ended at ${u.schedule.end}. Remember to check out.`, link: '/attendance', key: `checkout-${date}` });
+      await notify(u._id, { type: 'attendance', title: 'Check-out reminder', message: `Your shift ended at ${clockText(shift.end)}. Remember to check out.`, link: '/attendance', key: `checkout-${date}` });
     }
   }
 }

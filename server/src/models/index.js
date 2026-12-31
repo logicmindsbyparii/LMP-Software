@@ -81,6 +81,7 @@ const attendanceSchema = new Schema(
     breaks: [{ start: { type: Date, required: true }, end: Date }],
     expectedIn: String,
     expectedOut: String,
+    halfDay: { type: Boolean, default: false }, // an admin planned this day as a half day
     status: { type: String, enum: ATTENDANCE_STATUSES, default: 'present' },
     statusLocked: { type: Boolean, default: false }, // set when an admin overrides the status
     lateMinutes: { type: Number, default: 0 },
@@ -105,6 +106,22 @@ const attendanceSchema = new Schema(
 attendanceSchema.index({ user: 1, date: 1 }, { unique: true });
 attendanceSchema.index({ date: 1 });
 export const Attendance = model('Attendance', attendanceSchema);
+
+// Shift times for one person on one day. The regular shift applies again on every other day.
+const dayShiftSchema = new Schema(
+  {
+    user: { type: ObjectId, ref: 'User', required: true },
+    date: { type: String, required: true, match: DATE_KEY },
+    start: { type: String, required: true, match: [TIME, 'Start time must be HH:mm'] },
+    end: { type: String, required: true, match: [TIME, 'End time must be HH:mm'] },
+    halfDay: { type: Boolean, default: true },
+    note: { type: String, trim: true, maxlength: 200 },
+    by: { type: ObjectId, ref: 'User' },
+  },
+  { timestamps: true }
+);
+dayShiftSchema.index({ user: 1, date: 1 }, { unique: true });
+export const DayShift = model('DayShift', dayShiftSchema);
 
 /* --------------------------------- Leave -------------------------------- */
 const leaveSchema = new Schema(

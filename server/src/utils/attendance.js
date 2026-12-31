@@ -1,5 +1,5 @@
 import { env } from '../config/env.js';
-import { Attendance, Event, Leave } from '../models/index.js';
+import { Attendance, DayShift, Event, Leave } from '../models/index.js';
 import { dateKey, dayOfWeek, eachDay, minutesOfDay, toMinutes, startOfDay, endOfDay } from './time.js';
 
 const diffMin = (a, b) => Math.max(0, Math.round((b - a) / 60000));
@@ -36,6 +36,7 @@ export function computeAttendance(rec, schedule) {
 
   if (rec.statusLocked || ['leave', 'holiday'].includes(rec.status)) return rec;
   if (!rec.checkIn) rec.status = 'absent';
+  else if (rec.halfDay) rec.status = 'half-day'; // planned by an admin
   else if (rec.checkOut && rec.workedMinutes < expected / 2) rec.status = 'half-day';
   else if (rec.lateMinutes > env.lateGraceMinutes) rec.status = 'late';
   else rec.status = 'present';
@@ -59,11 +60,13 @@ export function liveState(rec, { onLeave, weeklyOff, holiday }) {
  */
 export async function buildAttendance(users, from, to) {
   const ids = users.map((u) => u._id);
-  const [records, leaves, holidays] = await Promise.all([
+  const [records, leaves, holidays, shifts] = await Promise.all([
     Attendance.find({ user: { $in: ids }, date: { $gte: from, $lte: to } }).lean(),
     Leave.find({ user: { $in: ids }, status: 'approved', from: { $lte: to }, to: { $gte: from } }).lean(),
     holidayKeys(from, to),
+    DayShift.find({ user: { $in: ids }, date: { $gte: from, $lte: to } }).lean(),
   ]);
+  const shiftMap = new Map(shifts.map((s) => [`${s.user}|${s.date}`, s]));
   const recMap = new Map(records.map((r) => [`${r.user}|${r.date}`, r]));
   const today = dateKey();
   const days = eachDay(from, to);
@@ -73,9 +76,10 @@ export async function buildAttendance(users, from, to) {
     const joinedOn = u.joiningDate ? dateKey(new Date(u.joiningDate)) : '0000-00-00';
     const joined = joinedOn > env.attendanceStart ? joinedOn : env.attendanceStart;
     const myLeaves = leaves.filter((l) => String(l.user) === String(u._id));
-    const summary = { present: 0, late: 0, halfDay: 0, absent: 0, leave: 0, holiday: 0, weeklyOff: 0, workingDays: 0, workedMinutes: 0, overtimeMinutes: 0, lateMinutes: 0, earlyMinutes: 0, missingCheckout: 0 };
+    const summary = { present: 0, late: 0, halfDay: 0, absent: 0, leave: 0, holiday: 0, weeklyOff: 0, workingDays: 0, workedMinutes: 0, overtimeMinutes: 0, lateMinutes: 0, earlyMinutes: 0, missingCheckout: 0, expectedMinutes: 0 };
     const list = days.map((d) => {
       const rec = recMap.get(`${u._id}|${d}`);
+      const shift = shiftMap.get(`${u._id}|${d}`);
       let status = null;
       const isOff = (u.weeklyOff || []).includes(dayOfWeek(d));
       if (rec) {
@@ -95,14 +99,17 @@ export async function buildAttendance(users, from, to) {
       if (status === 'leave') summary.leave++;
       if (status === 'holiday') summary.holiday++;
       if (status === 'weekly-off') summary.weeklyOff++;
-      if (['present', 'late', 'half-day', 'absent'].includes(status)) summary.workingDays++;
+      if (['present', 'late', 'half-day', 'absent'].includes(status)) {
+        summary.workingDays++;
+        summary.expectedMinutes += Math.max(0, toMinutes(rec?.expectedOut || shift?.end || u.schedule?.end) - toMinutes(rec?.expectedIn || shift?.start || u.schedule?.start));
+      }
       if (rec) {
         summary.workedMinutes += rec.workedMinutes || 0;
         summary.overtimeMinutes += rec.overtimeMinutes || 0;
         summary.lateMinutes += rec.lateMinutes || 0;
         summary.earlyMinutes += rec.earlyMinutes || 0;
       }
-      return { date: d, status, record: rec || null };
+      return { date: d, status, record: rec || null, shift: shift ? { start: shift.start, end: shift.end, halfDay: shift.halfDay } : undefined };
     });
     summary.attendanceRate = summary.workingDays ? Math.round(((summary.present + summary.halfDay * 0.5) / summary.workingDays) * 100) : 0;
     result.set(String(u._id), { days: list, summary });

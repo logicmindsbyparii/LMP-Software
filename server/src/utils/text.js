@@ -13,6 +13,9 @@ export const periodText = (from, to) => (from === to ? dayText(from) : `${dayTex
 /** 12-hour clock: "12:18 PM" */
 export const timeText = (d) => `${(d.getHours() + 11) % 12 + 1}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() >= 12 ? 'PM' : 'AM'}`;
 
+/** "14:30" → "2:30 PM" */
+export const clockText = (t) => { const [h, m] = String(t).split(':'); return `${(Number(h) + 11) % 12 + 1}:${m} ${Number(h) >= 12 ? 'PM' : 'AM'}`; };
+
 /** 78 → "1h 18 min", 15 → "15 min", 120 → "2h" */
 export function durationText(mins) {
   const m = Math.max(0, Math.round(mins || 0));

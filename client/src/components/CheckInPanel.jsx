@@ -58,6 +58,7 @@ export default function CheckInPanel({ compact }) {
           <p className="figure mt-auto pt-6 text-[40px] leading-none whitespace-nowrap">{fmtMinutes(worked)}</p>
           <p className="mt-2.5 text-[13.5px] font-semibold text-brand-50">of {fmtMinutes(expected)} today</p>
           <p className="text-[13.5px] text-brand-100">{schedule ? `Shift ${fmtHHMM(schedule.start)} to ${fmtHHMM(schedule.end)}` : 'No shift set'}</p>
+          {schedule?.oneDay && <p className="mt-1 text-[13px] font-bold text-white">{schedule.halfDay ? 'Half day today' : 'Changed for today only'}</p>}
         </div>
         <Dial onDark tone={state === 'break' ? 'sun' : 'light'} value={pct} size={124} label={`${Math.round(pct)}% of the shift worked`} />
       </div>
@@ -99,7 +100,7 @@ export default function CheckInPanel({ compact }) {
             </Button>
           </>
         )}
-        {rec?.checkIn && !rec.checkOut && rec.status === 'late' && <p className="w-full text-[12px] text-amber-700">Checked in {fmtLate(rec.lateMinutes)} after shift start.</p>}
+        {rec?.checkIn && !rec.checkOut && (rec.status === 'late' || (rec.halfDay && rec.lateMinutes > 10)) && <p className="w-full text-[12px] text-amber-700">Checked in {fmtLate(rec.lateMinutes)} after shift start.</p>}
       </div>
     </Card>
   );
