@@ -79,7 +79,7 @@ export default function Tasks() {
         actions={
           <>
             <Segmented value={view} onChange={changeView} options={[{ value: 'board', label: 'Board', icon: Columns3 }, { value: 'list', label: 'List', icon: List }]} />
-            {isStaff && <Button icon={Plus} onClick={() => setCreating(true)}>New task</Button>}
+            <Button icon={Plus} onClick={() => setCreating(true)}>{isStaff ? 'New task' : 'Add my task'}</Button>
           </>
         }
       />
@@ -111,7 +111,7 @@ export default function Tasks() {
       ) : error ? (
         <ErrorState message={error} onRetry={reload} />
       ) : tasks.length === 0 ? (
-        <Card><EmptyState icon={ClipboardList} title="No tasks found" message={isStaff ? 'Try different filters, or assign a new task.' : 'Nothing assigned to you with these filters.'} action={isStaff && <Button icon={Plus} onClick={() => setCreating(true)}>New task</Button>} /></Card>
+        <Card><EmptyState icon={ClipboardList} title="No tasks found" message={isStaff ? 'Try different filters, or assign a new task.' : 'Nothing assigned to you with these filters.'} action={<Button icon={Plus} onClick={() => setCreating(true)}>{isStaff ? 'New task' : 'Add my task'}</Button>} /></Card>
       ) : view === 'board' ? (
         <Board tasks={tasks} onOpen={(t) => setOpen(t._id)} onMove={moveTask} statusFilter={filters.status} />
       ) : (

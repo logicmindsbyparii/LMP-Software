@@ -12,7 +12,7 @@ import { ago, dueInfo } from '../lib/format';
 import { SERIES } from '../lib/constants';
 
 export default function Development() {
-  const { isStaff } = useAuth();
+  const { isStaff, user } = useAuth();
   const { data, loading, error, reload } = useApi('/dashboard/development', { topics: ['tasks', 'projects', 'attendance', 'daily-reports'] });
   const [openTask, setOpenTask] = useState(null);
   const [adding, setAdding] = useState(null);
@@ -25,7 +25,7 @@ export default function Development() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Development team" subtitle="Who is building what, module progress, bugs and deadlines" actions={isStaff && <Button icon={Plus} onClick={() => setAdding({ type: 'Feature' })}>Assign dev task</Button>} />
+      <PageHeader title="Development team" subtitle="Who is building what, module progress, bugs and deadlines" actions={<Button icon={Plus} onClick={() => setAdding({ type: 'Feature' })}>{isStaff ? 'Assign dev task' : 'Add my task'}</Button>} />
 
       <StatGrid className="grid-cols-2 md:grid-cols-4 2xl:grid-cols-8">
         <StatCard label="Developers" value={s.developers} icon={Users} tone="navy" />
@@ -64,7 +64,7 @@ export default function Development() {
                   <Badge tone={p.bugs ? 'red' : 'gray'}><Bug className="size-3" />{p.bugs} open bugs</Badge>
                   <Badge tone="gray">{p.taskStats.completed}/{p.taskStats.total} tasks</Badge>
                   {p.deadline && <Badge tone={dueInfo(p.deadline).tone === 'danger' ? 'red' : 'gray'}>{dueInfo(p.deadline).label}</Badge>}
-                  {isStaff && <button onClick={() => setAdding({ project: p._id, type: 'Module' })} className="ml-auto font-bold text-brand-700 hover:underline">+ Module</button>}
+                  {(isStaff || p.members?.some((m) => m._id === user._id)) && <button onClick={() => setAdding({ project: p._id, type: 'Module' })} className="ml-auto font-bold text-brand-700 hover:underline">+ Module</button>}
                 </div>
               </div>
             ))}
@@ -82,7 +82,7 @@ export default function Development() {
         <Card>
           <div className="flex items-center justify-between gap-3 px-5 pt-4">
             <Tabs value={list} onChange={setList} tabs={[{ value: 'modules', label: 'Modules', count: data.modules.length }, { value: 'bugs', label: 'Bug fixing', count: data.bugs.filter((b) => b.status !== 'Completed').length }, { value: 'deadlines', label: 'Deadlines' }]} />
-            {isStaff && list === 'bugs' && <Button size="sm" variant="secondary" icon={Bug} onClick={() => setAdding({ type: 'Bug', priority: 'High' })}>Log bug</Button>}
+            {list === 'bugs' && <Button size="sm" variant="secondary" icon={Bug} onClick={() => setAdding({ type: 'Bug', priority: 'High' })}>Log bug</Button>}
           </div>
           <div className="max-h-[420px] divide-y divide-line/70 overflow-y-auto px-5 py-2 scrollbar-thin">
             {(list === 'modules' ? data.modules : list === 'bugs' ? data.bugs : data.deadlines).map((t) => {

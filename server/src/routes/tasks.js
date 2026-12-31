@@ -2,13 +2,17 @@ import { Router } from 'express';
 import { Task, User, Project, TASK_STATUSES } from '../models/index.js';
 import { ApiError } from '../middleware/error.js';
 import { allow } from '../middleware/auth.js';
-import { logActivity, notify } from '../utils/activity.js';
+import { adminIds, logActivity, notify } from '../utils/activity.js';
 import { emitChange } from '../utils/realtime.js';
 import { deptId, isAdmin, isManager } from '../utils/access.js';
+import { projectScope } from './projects.js';
 
 const router = Router();
 const EMPLOYEE_STATUSES = ['Not Started', 'In Progress', 'Under Review', 'On Hold'];
 const FIELDS = ['title', 'description', 'assignee', 'department', 'project', 'type', 'priority', 'status', 'startDate', 'deadline', 'estimatedHours', 'actualHours', 'attachments'];
+
+// What an employee fills in for a task they add themselves.
+const OWN_FIELDS = ['title', 'description', 'project', 'type', 'priority', 'startDate', 'deadline', 'estimatedHours'];
 
 const populate = (q) =>
   q
@@ -65,8 +69,20 @@ router.get('/:id', async (req, res) => {
   res.json(await populate(Task.findById(task._id)));
 });
 
-router.post('/', allow('admin', 'manager'), async (req, res) => {
+/** An employee can link a task only to a project they are part of. */
+async function assertProject(req, project) {
+  if (project && !(await Project.exists({ _id: project, ...projectScope(req.user) }))) throw new ApiError(400, 'Project not found, or you are not part of it');
+}
+
+// Admins and team leaders assign tasks. Employees add tasks for themselves only.
+router.post('/', async (req, res) => {
+  const own = !isAdmin(req.user) && !isManager(req.user);
   const data = Object.fromEntries(FIELDS.filter((k) => req.body[k] !== undefined && req.body[k] !== '').map((k) => [k, req.body[k]]));
+  if (own) {
+    if (data.status && ![...EMPLOYEE_STATUSES, 'Assigned'].includes(data.status)) throw new ApiError(403, 'Your team leader marks tasks as Completed');
+    Object.assign(data, { assignee: req.user._id, department: deptId(req.user) || undefined });
+    await assertProject(req, data.project);
+  }
   if (!data.assignee) throw new ApiError(400, 'Every task must have an assigned employee');
   const assignee = await assertAssignable(req, data.assignee);
   if (data.project && !(await Project.exists({ _id: data.project }))) throw new ApiError(400, 'Project not found');
@@ -77,7 +93,11 @@ router.post('/', allow('admin', 'manager'), async (req, res) => {
     assignedBy: req.user._id,
     assignedDate: new Date(),
   });
-  logActivity(req, 'create', 'task', task._id, `Assigned "${task.title}" to ${assignee.name}`);
+  logActivity(req, 'create', 'task', task._id, own ? `${req.user.name} added own task "${task.title}"` : `Assigned "${task.title}" to ${assignee.name}`);
+  if (own) {
+    const leaders = deptId(req.user) ? await User.find({ role: 'manager', status: 'active', department: deptId(req.user) }).distinct('_id') : [];
+    notify([...(await adminIds()), ...leaders], { type: 'task-update', title: 'New task added', message: `${req.user.name} added "${task.title}" to their own tasks`, link: `/tasks?open=${task._id}` });
+  }
   if (String(assignee._id) !== String(req.user._id)) {
     notify(assignee._id, { type: 'task-assigned', title: 'New task assigned', message: `${req.user.name} assigned you "${task.title}"${task.deadline ? ` · due ${task.deadline.toDateString()}` : ''}`, link: `/tasks?open=${task._id}` });
   }
@@ -102,6 +122,11 @@ router.put('/:id', async (req, res) => {
         throw new ApiError(403, 'Submit the task for review – your team leader will mark it Completed');
       }
       task.status = req.body.status;
+    }
+    // Details can be changed on tasks they added themselves, until completed.
+    if (String(task.assignedBy) === String(req.user._id) && task.status !== 'Completed') {
+      if (req.body.project && String(req.body.project) !== String(task.project || '')) await assertProject(req, req.body.project);
+      for (const k of OWN_FIELDS) if (req.body[k] !== undefined) task[k] = req.body[k] === '' ? undefined : req.body[k];
     }
     if (req.body.actualHours !== undefined) task.actualHours = req.body.actualHours;
     if (Array.isArray(req.body.attachments)) task.attachments = req.body.attachments;

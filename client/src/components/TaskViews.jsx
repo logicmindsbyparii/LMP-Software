@@ -12,10 +12,11 @@ import { Avatar, Badge, Button, Drawer, Field, Input, KeyValue, Modal, Select, S
 
 const EMPTY = { title: '', description: '', assignee: '', project: '', type: 'Feature', priority: 'Medium', status: 'Assigned', startDate: '', deadline: '', estimatedHours: '', attachments: [] };
 
-/** Create / edit task (admin & team leaders). Marketing tasks use a short form and only list the marketing team. */
+/** Create / edit task. Admins and team leaders assign to others; employees add tasks for themselves. Marketing tasks use a short form and only list the marketing team. */
 export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketing }) {
-  const short = marketing || task?.department?.code === 'MKT';
-  const { isManager, user } = useAuth();
+  const { isManager, isStaff, deptCode, user } = useAuth();
+  const self = !isStaff;
+  const short = marketing || (task ? task.department?.code === 'MKT' : self && deptCode === 'MKT');
   const { data: users } = useDirectory();
   const { data: projects } = useProjectList(open && !short);
   const [form, setForm] = useState(EMPTY);
@@ -36,7 +37,7 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
             deadline: toInputDate(task.deadline),
             estimatedHours: task.estimatedHours ?? '',
           }
-        : { ...EMPTY, ...defaultsRef.current }
+        : { ...EMPTY, ...(short && { type: 'Content' }), ...(self && { status: 'Not Started' }), ...defaultsRef.current }
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, task?._id]);
@@ -45,17 +46,18 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!form.assignee) return toast.error('Every task must have an assigned employee');
+    if (!self && !form.assignee) return toast.error('Every task must have an assigned employee');
     setBusy(true);
     const payload = {
       title: form.title, description: form.description, assignee: form.assignee, status: form.status,
       startDate: form.startDate || '', deadline: form.deadline ? `${form.deadline}T18:00:00` : '',
     };
     if (!short) Object.assign(payload, { project: form.project || '', type: form.type, priority: form.priority, estimatedHours: form.estimatedHours === '' ? 0 : Number(form.estimatedHours), attachments: form.attachments });
-    else if (!task) payload.type = form.type;
+    else if (!task) Object.assign(payload, { type: form.type, project: form.project || '' });
+    if (self) delete payload.assignee;
     try {
       const r = task ? await api.put(`/tasks/${task._id}`, payload) : await api.post('/tasks', payload);
-      toast.success(task ? 'Task updated' : 'Task assigned');
+      toast.success(task ? 'Task updated' : self ? 'Task added' : 'Task assigned');
       onSaved?.(r.data);
       onClose();
     } catch (err) {
@@ -71,13 +73,13 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
     <Modal
       open={open}
       onClose={onClose}
-      title={task ? 'Edit task' : 'Assign a new task'}
-      subtitle={task ? undefined : 'The employee is notified instantly.'}
+      title={task ? 'Edit task' : self ? 'Add my task' : 'Assign a new task'}
+      subtitle={task ? undefined : self ? 'It is added to your own list, and your admin can see it.' : 'The employee is notified instantly.'}
       size="lg"
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit" form="task-form" loading={busy}>{task ? 'Save changes' : 'Assign task'}</Button>
+          <Button type="submit" form="task-form" loading={busy}>{task ? 'Save changes' : self ? 'Add task' : 'Assign task'}</Button>
         </>
       }
     >
@@ -88,9 +90,9 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
         <Field label="Description" className="sm:col-span-2">
           <Textarea rows={4} value={form.description} onChange={set('description')} placeholder="What needs to be done, acceptance criteria, links…" />
         </Field>
-        <Field label="Assigned employee" required className={short ? 'sm:col-span-2' : undefined}>
+        {!self && <Field label="Assigned employee" required className={short ? 'sm:col-span-2' : undefined}>
           <Select value={form.assignee} onChange={set('assignee')} options={assignable} placeholder="Select employee" required />
-        </Field>
+        </Field>}
         {!short && <><Field label="Project">
           <Select value={form.project} onChange={set('project')} options={(projects || []).map((p) => ({ value: p._id, label: p.name }))} placeholder="No project" />
         </Field>
@@ -110,7 +112,7 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
           <Input type="number" min="0" step="0.5" value={form.estimatedHours} onChange={set('estimatedHours')} placeholder="0" />
         </Field>}
         <Field label="Status" className={short ? 'sm:col-span-2' : undefined}>
-          <Select value={form.status} onChange={set('status')} options={TASK_STATUSES} />
+          <Select value={form.status} onChange={set('status')} options={self ? [...new Set([form.status, ...EMPLOYEE_TASK_STATUSES])] : TASK_STATUSES} />
         </Field>
         {!short && <Field label="Attachments" className="sm:col-span-2">
           <FileUpload value={form.attachments} onChange={set('attachments')} />
@@ -183,6 +185,7 @@ export function TaskDrawer({ taskId, onClose, onChanged }) {
   };
 
   const isAssignee = task && user && task.assignee?._id === user._id;
+  const isMine = isAssignee && task.assignedBy?._id === user._id && task.status !== 'Completed'; // added by themselves
   const statusOptions = isStaff ? TASK_STATUSES : [...new Set([task?.status, ...EMPLOYEE_TASK_STATUSES])].filter(Boolean);
   const due = task ? dueInfo(task.deadline, task.status) : null;
 
@@ -204,6 +207,8 @@ export function TaskDrawer({ taskId, onClose, onChanged }) {
                 </>
               )}
             </>
+          ) : isMine ? (
+            <Button variant="secondary" icon={Pencil} onClick={() => setEditing(true)}>Edit</Button>
           ) : null
         }
       >
@@ -278,7 +283,7 @@ export function TaskDrawer({ taskId, onClose, onChanged }) {
           </div>
         )}
       </Drawer>
-      {isStaff && <TaskFormModal open={editing} onClose={() => setEditing(false)} task={task} onSaved={(t) => { setTask(t); onChanged?.(t); }} />}
+      {(isStaff || isMine) && <TaskFormModal open={editing} onClose={() => setEditing(false)} task={task} onSaved={(t) => { setTask(t); onChanged?.(t); }} />}
     </>
   );
 }

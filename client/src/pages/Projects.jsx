@@ -14,7 +14,6 @@ import { PROJECT_CATEGORIES, PROJECT_STATUSES } from '../lib/constants';
 import { dueInfo, fmtDate, toInputDate } from '../lib/format';
 
 export default function Projects() {
-  const { isAdmin } = useAuth();
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState('Active');
   const [q, setQ] = useState('');
@@ -44,7 +43,7 @@ export default function Projects() {
       <PageHeader
         title="Projects"
         subtitle="Every client project, its team, progress and deadline"
-        actions={isAdmin && <Button icon={Plus} onClick={() => setEditing({})}>New project</Button>}
+        actions={<Button icon={Plus} onClick={() => setEditing({})}>New project</Button>}
       />
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <SearchInput value={q} onChange={setQ} placeholder="Search project or client…" className="w-full sm:w-72" />
@@ -57,13 +56,13 @@ export default function Projects() {
       ) : error ? (
         <ErrorState message={error} onRetry={reload} />
       ) : shown.length === 0 ? (
-        <Card><EmptyState icon={FolderKanban} title={`No ${tab === 'All' ? '' : tab.toLowerCase()} projects`} action={isAdmin && <Button icon={Plus} onClick={() => setEditing({})}>Create project</Button>} /></Card>
+        <Card><EmptyState icon={FolderKanban} title={`No ${tab === 'All' ? '' : tab.toLowerCase()} projects`} action={<Button icon={Plus} onClick={() => setEditing({})}>Create project</Button>} /></Card>
       ) : (
         <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
           {shown.map((p) => <ProjectCard key={p._id} p={p} />)}
         </div>
       )}
-      {isAdmin && <ProjectFormModal project={editing} onClose={() => setEditing(null)} onSaved={() => reload(true)} />}
+      <ProjectFormModal project={editing} onClose={() => setEditing(null)} onSaved={() => reload(true)} />
     </div>
   );
 }
@@ -96,12 +95,13 @@ function ProjectCard({ p }) {
 const EMPTY = { name: '', client: '', description: '', category: 'Website Development', departments: [], members: [], lead: '', startDate: '', deadline: '', budget: '', status: 'Active', autoProgress: true, progress: 0, documents: [] };
 
 export function ProjectFormModal({ project, onClose, onSaved }) {
-  const { isAdmin } = useAuth();
+  const { isAdmin, deptCode, user: me } = useAuth();
   const { data: users } = useDirectory();
   const { data: depts } = useDepartments();
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const isEdit = !!project?._id;
+  const own = !isAdmin && (!isEdit || project.createdBy === me._id); // added by an employee or team leader for their own team
 
   useEffect(() => {
     if (!project) return;
@@ -111,7 +111,8 @@ export function ProjectFormModal({ project, onClose, onSaved }) {
       members: (project.members || []).map((m) => m._id || m),
       lead: project.lead?._id || project.lead || '',
       startDate: toInputDate(project.startDate), deadline: toInputDate(project.deadline), budget: project.budget ?? '',
-    } : EMPTY);
+    } : { ...EMPTY, ...(!isAdmin && { members: [me._id], ...(deptCode === 'MKT' && { category: 'Social Media Management' }) }) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project]);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e }));
@@ -120,10 +121,11 @@ export function ProjectFormModal({ project, onClose, onSaved }) {
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
-    const payload = isAdmin
+    const payload = isAdmin || own
       ? { ...form, lead: form.lead || '', budget: form.budget === '' ? '' : Number(form.budget), progress: Number(form.progress) || 0, startDate: form.startDate || '', deadline: form.deadline ? `${form.deadline}T18:00:00` : '' }
       : { status: form.status, autoProgress: form.autoProgress, progress: Number(form.progress) || 0, documents: form.documents, members: form.members };
     delete payload.taskStats; delete payload.tasks; delete payload._id; delete payload.createdBy;
+    if (own) { delete payload.lead; delete payload.budget; delete payload.departments; }
     try {
       const r = isEdit ? await api.put(`/projects/${project._id}`, payload) : await api.post('/projects', payload);
       toast.success(isEdit ? 'Project updated' : 'Project created');
@@ -136,8 +138,8 @@ export function ProjectFormModal({ project, onClose, onSaved }) {
     }
   };
 
-  const people = users.filter((u) => u.role !== 'admin');
-  const disabled = !isAdmin;
+  const people = users.filter((u) => u.role !== 'admin' && (!own || u._id === me._id || u.department?._id === me.department?._id || form.members.includes(u._id)));
+  const disabled = !isAdmin && !own;
 
   return (
     <Modal
@@ -145,6 +147,7 @@ export function ProjectFormModal({ project, onClose, onSaved }) {
       onClose={onClose}
       size="lg"
       title={isEdit ? 'Edit project' : 'New project'}
+      subtitle={own && !isEdit ? 'You lead this project. Pick teammates who work on it with you.' : undefined}
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="project-form" loading={busy}>{isEdit ? 'Save changes' : 'Create project'}</Button></>}
     >
       <form id="project-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
@@ -155,7 +158,7 @@ export function ProjectFormModal({ project, onClose, onSaved }) {
         <Field label="Description" className="sm:col-span-2"><Textarea rows={3} value={form.description} onChange={set('description')} disabled={disabled} /></Field>
         <Field label="Start date"><Input type="date" value={form.startDate} onChange={set('startDate')} disabled={disabled} /></Field>
         <Field label="Deadline"><Input type="date" value={form.deadline} min={form.startDate || undefined} onChange={set('deadline')} disabled={disabled} /></Field>
-        <Field label="Budget (optional)"><Input type="number" min="0" value={form.budget} onChange={set('budget')} disabled={disabled} placeholder="₹" /></Field>
+        {!own && <><Field label="Budget (optional)"><Input type="number" min="0" value={form.budget} onChange={set('budget')} disabled={disabled} placeholder="₹" /></Field>
         <Field label="Project lead"><Select value={form.lead} onChange={set('lead')} placeholder="None" options={people.map((u) => ({ value: u._id, label: u.name }))} disabled={disabled} /></Field>
         <div className="sm:col-span-2">
           <span className="label">Assigned departments</span>
@@ -166,12 +169,12 @@ export function ProjectFormModal({ project, onClose, onSaved }) {
               </button>
             ))}
           </div>
-        </div>
+        </div></>}
         <div className="sm:col-span-2">
           <span className="label"><Users className="mr-1 inline size-3.5" />Assigned employees ({form.members.length})</span>
           <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto rounded-lg border border-line p-2 scrollbar-thin">
             {people.map((u) => (
-              <button type="button" key={u._id} onClick={() => toggle('members', u._id)} className="chip" data-on={!!form.members.includes(u._id)}>
+              <button type="button" key={u._id} disabled={own && u._id === me._id} onClick={() => toggle('members', u._id)} className="chip" data-on={!!form.members.includes(u._id)}>
                 {u.name}
               </button>
             ))}

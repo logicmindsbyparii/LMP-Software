@@ -17,7 +17,7 @@ import { SERIES } from '../lib/constants';
 export default function ProjectDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { isAdmin, isStaff } = useAuth();
+  const { isAdmin, isStaff, user } = useAuth();
   const confirm = useConfirm();
   const { data: p, loading, error, reload } = useApi(`/projects/${id}`, { topics: ['projects', 'tasks'] });
   const [editing, setEditing] = useState(null);
@@ -59,8 +59,8 @@ export default function ProjectDetail() {
               <h1 className="display mt-3 text-[32px] leading-[1.05] text-balance sm:text-[44px]">{p.name}</h1>
               <p className="mt-2 text-[15px] text-brand-50">{p.client || 'Internal'}, {p.category}</p>
               <div className="mt-auto flex flex-wrap gap-2 pt-8">
-                {isStaff && <Button variant="light" icon={Plus} onClick={() => setAdding(true)}>Add task</Button>}
-                {isStaff && <Button variant="glass" icon={Pencil} onClick={() => setEditing(p)}>Edit</Button>}
+                <Button variant="light" icon={Plus} onClick={() => setAdding(true)}>{isStaff ? 'Add task' : 'Add my task'}</Button>
+                {(isStaff || p.createdBy === user._id) && <Button variant="glass" icon={Pencil} onClick={() => setEditing(p)}>Edit</Button>}
                 {isAdmin && <Button variant="glass" icon={Trash2} onClick={remove}>Delete</Button>}
               </div>
             </div>
@@ -96,7 +96,7 @@ export default function ProjectDetail() {
         <Card className="lg:col-span-2">
           <CardHeader icon={ClipboardList} title={`Tasks (${p.tasks.length})`} />
           {p.tasks.length === 0 ? (
-            <EmptyState compact title="No tasks yet" action={isStaff && <Button size="sm" icon={Plus} onClick={() => setAdding(true)}>Add task</Button>} />
+            <EmptyState compact title="No tasks yet" action={<Button size="sm" icon={Plus} onClick={() => setAdding(true)}>{isStaff ? 'Add task' : 'Add my task'}</Button>} />
           ) : (
             <div className="overflow-x-auto scrollbar-thin">
               <Table>

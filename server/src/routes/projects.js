@@ -1,14 +1,23 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
-import { Project, Task, MarketingClient } from '../models/index.js';
+import { Project, Task, MarketingClient, User } from '../models/index.js';
 import { ApiError } from '../middleware/error.js';
 import { allow } from '../middleware/auth.js';
-import { logActivity, notify } from '../utils/activity.js';
+import { adminIds, logActivity, notify } from '../utils/activity.js';
 import { emitChange } from '../utils/realtime.js';
 import { deptId, isAdmin, isManager } from '../utils/access.js';
 
 const router = Router();
 const FIELDS = ['name', 'client', 'description', 'category', 'departments', 'members', 'lead', 'startDate', 'deadline', 'budget', 'status', 'autoProgress', 'progress', 'documents'];
+// What employees and team leaders fill in for a project they add themselves.
+const OWN_FIELDS = ['name', 'client', 'description', 'category', 'members', 'startDate', 'deadline', 'status', 'autoProgress', 'progress', 'documents'];
+
+/** Members someone may pick: their own department, people already in the project, and always themselves. */
+async function teamMembers(user, wanted = [], already = []) {
+  const team = deptId(user) ? (await User.find({ department: deptId(user), role: { $ne: 'admin' }, status: { $ne: 'terminated' } }).distinct('_id')).map(String) : [];
+  const ok = new Set([...team, ...already]);
+  return [...new Set([String(user._id), ...[].concat(wanted).map(String).filter((id) => ok.has(id))])];
+}
 
 export function projectScope(user) {
   if (isAdmin(user)) return {};
@@ -70,24 +79,31 @@ router.get('/:id', async (req, res) => {
   res.json({ ...withS, tasks });
 });
 
-router.post('/', allow('admin'), async (req, res) => {
-  const data = Object.fromEntries(FIELDS.filter((k) => req.body[k] !== undefined && req.body[k] !== '').map((k) => [k, req.body[k]]));
+// Employees add projects for their own department and lead them.
+router.post('/', async (req, res) => {
+  const own = !isAdmin(req.user);
+  const data = Object.fromEntries((own ? OWN_FIELDS : FIELDS).filter((k) => req.body[k] !== undefined && req.body[k] !== '').map((k) => [k, req.body[k]]));
+  if (own) Object.assign(data, { members: await teamMembers(req.user, data.members), lead: req.user._id, departments: deptId(req.user) ? [deptId(req.user)] : [] });
   const project = await Project.create({ ...data, createdBy: req.user._id });
   logActivity(req, 'create', 'project', project._id, `Created project ${project.name}`);
-  notify(project.members, { type: 'project', title: 'Added to a project', message: `You were added to "${project.name}"${project.client ? ` (${project.client})` : ''}`, link: `/projects/${project._id}` });
+  if (own) notify(await adminIds(), { type: 'project', title: 'New project added', message: `${req.user.name} added "${project.name}"`, link: `/projects/${project._id}` });
+  notify(project.members.filter((m) => String(m) !== String(req.user._id)), { type: 'project', title: 'Added to a project', message: `You were added to "${project.name}"${project.client ? ` (${project.client})` : ''}`, link: `/projects/${project._id}` });
   emitChange('projects', 'dashboard', 'calendar');
   const [out] = await withStats([await populate(Project.findById(project._id))]);
   res.status(201).json(out);
 });
 
-router.put('/:id', allow('admin', 'manager'), async (req, res) => {
+router.put('/:id', async (req, res) => {
   const project = await Project.findOne({ _id: req.params.id, ...projectScope(req.user) });
   if (!project) throw new ApiError(404, 'Project not found');
+  const own = !isAdmin(req.user) && String(project.createdBy) === String(req.user._id);
+  if (!own && !isAdmin(req.user) && !isManager(req.user)) throw new ApiError(403, 'You can only edit projects you added');
   // Team leaders may update progress, status and documents of their department's projects.
-  const allowed = isAdmin(req.user) ? FIELDS : ['status', 'autoProgress', 'progress', 'documents', 'members'];
+  const allowed = isAdmin(req.user) ? FIELDS : own ? OWN_FIELDS : ['status', 'autoProgress', 'progress', 'documents', 'members'];
   const beforeMembers = project.members.map(String);
   const beforeStatus = project.status;
   for (const k of allowed) if (req.body[k] !== undefined) project[k] = req.body[k] === '' ? undefined : req.body[k];
+  if (own && req.body.members !== undefined) project.members = await teamMembers(req.user, req.body.members, beforeMembers);
   await project.save();
   logActivity(req, 'update', 'project', project._id, `Updated project ${project.name}${beforeStatus !== project.status ? `: status ${beforeStatus} → ${project.status}` : ''}`);
   const added = project.members.map(String).filter((m) => !beforeMembers.includes(m));

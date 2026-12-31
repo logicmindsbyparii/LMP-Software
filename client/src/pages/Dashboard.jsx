@@ -324,8 +324,10 @@ function AdminDashboard() {
 /* =============================== EMPLOYEE =============================== */
 function EmployeeDashboard() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const { data, loading, error, reload } = useApi('/dashboard/me', { topics: ['tasks', 'attendance', 'announcements', 'calendar', 'daily-reports', 'projects'] });
   const [openTask, setOpenTask] = useState(null);
+  const [adding, setAdding] = useState(false);
 
   if (loading && !data) return <PageLoader />;
   if (error && !data) return <ErrorState message={error} onRetry={reload} />;
@@ -333,7 +335,8 @@ function EmployeeDashboard() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={`${greeting()}, ${user.name.split(' ')[0]}`} subtitle={`${user.designation || 'Team member'}${user.department ? ` · ${user.department.name}` : ''}`} />
+      <PageHeader title={`${greeting()}, ${user.name.split(' ')[0]}`} subtitle={`${user.designation || 'Team member'}${user.department ? ` · ${user.department.name}` : ''}`} actions={<><Button variant="secondary" icon={FolderKanban} onClick={() => navigate('/projects?new=1')}>New project</Button><Button icon={Plus} onClick={() => setAdding(true)}>Add my task</Button></>} />
+      <TaskFormModal open={adding} onClose={() => setAdding(false)} onSaved={() => reload(true)} />
 
       {!data.reportSubmitted && data.today.record?.checkIn && (
         <Link to="/daily-reports" className="group flex items-center gap-3 rounded-lg bg-amber-200 px-5 py-4 text-[14px] font-bold text-amber-950 transition-colors hover:bg-amber-300">
