@@ -11,7 +11,7 @@ import { protect } from './middleware/auth.js';
 import { ApiError, errorHandler, notFound } from './middleware/error.js';
 import { ensureSeed } from './utils/seed.js';
 import { applyPermissions, applyTeams } from './utils/teams.js';
-import { freshStart } from './utils/freshStart.js';
+import { clearRefusedLeaves, freshStart } from './utils/freshStart.js';
 
 import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
@@ -46,6 +46,7 @@ export function init() {
     await applyTeams();
     await applyPermissions();
     await freshStart();
+    await clearRefusedLeaves();
   })().catch((e) => {
     ready = null; // let the next request try again
     throw e;

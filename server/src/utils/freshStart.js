@@ -9,21 +9,27 @@ const COLLECTIONS = ['attendances', 'leaves', 'dailyreports', 'activitylogs', 'n
  * One-time clean-up before real use begins: test entries made before 31 December 2026 move to
  * `archive_…` collections, so they can still be brought back. Employees and departments stay.
  */
-export async function freshStart() {
+export const freshStart = () => archiveOnce(KEY, COLLECTIONS, { createdAt: { $lt: BEFORE } });
+
+/** One-time, asked for by the admin on 31 December 2026 at 2:07 PM: refused leave requests leave the list. */
+export const clearRefusedLeaves = () =>
+  archiveOnce('leaves-cleared-2026-12-31', ['leaves'], { createdAt: { $lt: new Date('2026-12-31T14:08:00+05:30') }, status: { $in: ['rejected', 'cancelled'] } });
+
+async function archiveOnce(key, collections, filter) {
   if (!env.onVercel) return;
   const { db } = mongoose.connection;
   const done = db.collection('app_updates');
-  if (await done.findOne({ _id: KEY })) return;
+  if (await done.findOne({ _id: key })) return;
   try {
-    await done.insertOne({ _id: KEY, at: new Date() }); // only one server gets past this line
+    await done.insertOne({ _id: key, at: new Date() }); // only one server gets past this line
   } catch (e) {
     if (e.code === 11000) return;
     throw e;
   }
   try {
     const moved = {};
-    for (const name of COLLECTIONS) {
-      const docs = await db.collection(name).find({ createdAt: { $lt: BEFORE } }).toArray();
+    for (const name of collections) {
+      const docs = await db.collection(name).find(filter).toArray();
       if (!docs.length) continue;
       const ids = docs.map((d) => d._id);
       const archive = db.collection(`archive_${name}`);
@@ -31,10 +37,10 @@ export async function freshStart() {
       if ((await archive.countDocuments({ _id: { $in: ids } })) !== ids.length) throw new Error(`${name}: archive copy is incomplete`);
       moved[name] = (await db.collection(name).deleteMany({ _id: { $in: ids } })).deletedCount;
     }
-    await done.updateOne({ _id: KEY }, { $set: { moved } });
-    console.log(`[fresh-start] archived ${JSON.stringify(moved)}`);
+    await done.updateOne({ _id: key }, { $set: { moved } });
+    console.log(`[${key}] archived ${JSON.stringify(moved)}`);
   } catch (e) {
-    await done.deleteOne({ _id: KEY }); // try again on the next start
+    await done.deleteOne({ _id: key }); // try again on the next start
     throw e;
   }
 }
