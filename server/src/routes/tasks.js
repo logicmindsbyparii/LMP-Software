@@ -160,7 +160,7 @@ router.put('/:id', async (req, res) => {
 
   const changes = [];
   if (before.status !== task.status) changes.push(`status ${before.status} → ${task.status}`);
-  if (before.assignee !== String(task.assignee)) changes.push('reassigned');
+  if (before.assignee !== String(task.assignee)) changes.push(`given to ${(await User.findById(task.assignee))?.name || 'someone else'}`);
   if (String(before.deadline) !== String(task.deadline)) changes.push('deadline changed');
   logActivity(req, 'update', 'task', task._id, `Updated "${task.title}"${changes.length ? `: ${changes.join(', ')}` : ''}`, { before });
 

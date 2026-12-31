@@ -43,8 +43,11 @@ export function RealtimeProvider({ children }) {
     const id = setInterval(() => poll(true), 60_000);
     const onVisible = () => !document.hidden && poll(true);
     document.addEventListener('visibilitychange', onVisible);
+    const onPush = (e) => e.data?.refresh && poll(true);
+    navigator.serviceWorker?.addEventListener('message', onPush);
     return () => {
       clearInterval(id);
+      navigator.serviceWorker?.removeEventListener('message', onPush);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [token]);

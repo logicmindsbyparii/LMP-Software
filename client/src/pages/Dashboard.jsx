@@ -362,7 +362,7 @@ function EmployeeDashboard() {
           <div className="grid gap-3 px-5 pb-5 sm:grid-cols-2">
             {data.tasks.length === 0 && <div className="sm:col-span-2"><EmptyState compact icon={CheckCircle2} title="No open tasks" message="Nice work! New assignments will show up here." /></div>}
             {data.tasks.slice(0, 8).map((t) => (
-              <TaskCard key={t._id} task={t} onOpen={() => setOpenTask(t._id)} showAssignee={false} status />
+              <TaskCard key={t._id} task={t} onOpen={() => setOpenTask(t._id)} showAssignee={false} status from={t.assignedBy?._id !== user._id ? t.assignedBy?.name : undefined} />
             ))}
           </div>
         </Card>

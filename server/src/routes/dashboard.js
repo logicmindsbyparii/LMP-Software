@@ -160,7 +160,7 @@ router.get('/me', async (req, res) => {
   const { from, to } = monthRange(month);
   const [rec, tasks, report, attendance, announcements, events, projects] = await Promise.all([
     Attendance.findOne({ user: u._id, date: today }),
-    Task.find({ assignee: u._id, status: OPEN }).populate('project', 'name').sort({ deadline: 1 }).limit(50),
+    Task.find({ assignee: u._id, status: OPEN }).populate('project', 'name').populate('assignedBy', 'name').sort({ deadline: 1 }).limit(50),
     DailyReport.findOne({ user: u._id, date: today }).select('_id status createdAt'),
     buildAttendance([u], from, to),
     Announcement.find().populate('createdBy', 'name').sort({ pinned: -1, createdAt: -1 }).limit(5),

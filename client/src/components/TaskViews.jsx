@@ -305,7 +305,7 @@ export function TaskDrawer({ taskId, onClose, onChanged }) {
 const PRIORITY_INK = { Low: 'bg-gray-400', Medium: 'bg-brand-500', High: 'bg-orange-500', Urgent: 'bg-red-600' };
 
 /** Compact card used on boards & lists. */
-export function TaskCard({ task, onOpen, showAssignee = true, status }) {
+export function TaskCard({ task, onOpen, showAssignee = true, status, from }) {
   const due = dueInfo(task.deadline, task.status);
   return (
     <button onClick={() => onOpen(task)} className="group w-full rounded-md bg-surface p-4 text-left shadow-soft transition-shadow duration-300 hover:shadow-card">
@@ -321,6 +321,7 @@ export function TaskCard({ task, onOpen, showAssignee = true, status }) {
           <CalendarClock className="size-3.5" /> {due.label}
         </span>
         {showAssignee && task.assignee && <Avatar user={task.assignee} size={24} />}
+        {from && <span className="truncate text-[12px] font-bold text-brand-700">From {from}</span>}
       </span>
     </button>
   );

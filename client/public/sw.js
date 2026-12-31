@@ -9,15 +9,18 @@ self.addEventListener('push', (e) => {
   } catch {
     // show the plain version below
   }
-  e.waitUntil(
+  // Pages that are open refresh right away, so a new task shows at once.
+  const refresh = self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((tabs) => tabs.forEach((t) => t.postMessage({ refresh: true })));
+  e.waitUntil(Promise.all([
+    refresh,
     self.registration.showNotification(n.title || 'Logic Minds', {
       body: n.body || '',
       icon: '/icon-192.png',
       tag: n.tag,
       renotify: !!n.tag,
       data: { link: n.link || '/notifications' },
-    })
-  );
+    }),
+  ]));
 });
 
 self.addEventListener('notificationclick', (e) => {
