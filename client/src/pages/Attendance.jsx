@@ -144,7 +144,7 @@ function railScale(rows) {
 
 function RailTicks({ scale }) {
   const span = (scale.hi - scale.lo) / 60;
-  const step = Math.max(1, Math.ceil(span / 5));
+  const step = Math.max(1, Math.ceil(span / 4));
   const ticks = [];
   for (let h = scale.lo / 60; h < scale.hi / 60; h += step) ticks.push(h);
   return (
