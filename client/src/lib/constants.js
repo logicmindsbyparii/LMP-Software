@@ -1,7 +1,7 @@
 // Shared enums (mirror the server models) and the colour language of the app.
 
 export const TASK_STATUSES = ['Not Started', 'Assigned', 'In Progress', 'Under Review', 'Completed', 'On Hold', 'Delayed'];
-export const EMPLOYEE_TASK_STATUSES = ['Not Started', 'In Progress', 'Under Review', 'On Hold'];
+export const EMPLOYEE_TASK_STATUSES = ['Not Started', 'In Progress', 'Under Review', 'On Hold', 'Completed'];
 export const TASK_PRIORITIES = ['Low', 'Medium', 'High', 'Urgent'];
 export const TASK_TYPES = ['Feature', 'Module', 'Bug', 'Design', 'Content', 'SEO', 'Meeting', 'Other'];
 export const PROJECT_CATEGORIES = ['Website Development', 'Application Development', 'UI/UX Design', 'Digital Marketing', 'Social Media Management', 'SEO', 'Graphic Design', 'Other'];

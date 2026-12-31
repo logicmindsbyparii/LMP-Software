@@ -57,7 +57,7 @@ export default function Tasks() {
 
   const moveTask = async (task, status) => {
     if (task.status === status) return;
-    if (!isStaff && !canApprove(user, task) && !EMPLOYEE_TASK_STATUSES.includes(status)) return toast.error('Move it to "Under Review" – your team leader will mark it Completed.');
+    if (!isStaff && !canApprove(user, task) && !EMPLOYEE_TASK_STATUSES.includes(status)) return toast.error(`Your team leader sets "${status}"`);
     const prev = data;
     setData((list) => list.map((t) => (t._id === task._id ? { ...t, status } : t)));
     try {

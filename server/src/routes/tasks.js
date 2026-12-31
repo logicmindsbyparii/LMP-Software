@@ -9,7 +9,7 @@ import { deptId, isAdmin, isManager } from '../utils/access.js';
 import { projectScope } from './projects.js';
 
 const router = Router();
-const EMPLOYEE_STATUSES = ['Not Started', 'In Progress', 'Under Review', 'On Hold'];
+const EMPLOYEE_STATUSES = ['Not Started', 'In Progress', 'Under Review', 'On Hold', 'Completed']; // for the person doing the task
 const FIELDS = ['title', 'description', 'assignee', 'department', 'project', 'type', 'priority', 'status', 'startDate', 'deadline', 'estimatedHours', 'actualHours', 'attachments'];
 
 // What an employee fills in for a task they add.
@@ -96,7 +96,8 @@ router.post('/', async (req, res) => {
   const own = !isAdmin(req.user) && !isManager(req.user);
   const data = Object.fromEntries(FIELDS.filter((k) => req.body[k] !== undefined && req.body[k] !== '').map((k) => [k, req.body[k]]));
   if (own) {
-    if (data.status && ![...EMPLOYEE_STATUSES, 'Assigned'].includes(data.status)) throw new ApiError(403, 'Your team leader marks tasks as Completed');
+    if (data.status === 'Completed') throw new ApiError(400, 'Add the task first, then mark it completed');
+    if (data.status && ![...EMPLOYEE_STATUSES, 'Assigned'].includes(data.status)) throw new ApiError(400, 'Invalid status');
     Object.assign(data, { department: deptId(req.user) || undefined });
     await assertProject(req, data.project);
   }
@@ -168,10 +169,7 @@ router.put('/:id', async (req, res) => {
     }
     if (approves && req.body.status !== undefined) task.status = req.body.status;
     else if (req.body.status !== undefined && req.body.status !== task.status) {
-      if (task.status === 'Completed') throw new ApiError(403, 'This task is completed. Ask your team leader to reopen it.');
-      if (!EMPLOYEE_STATUSES.includes(req.body.status) && req.body.status !== task.status) {
-        throw new ApiError(403, 'Submit the task for review – your team leader will mark it Completed');
-      }
+      if (!EMPLOYEE_STATUSES.includes(req.body.status)) throw new ApiError(400, 'Invalid status');
       task.status = req.body.status;
     }
     // Details can be changed on tasks they added, until completed.
@@ -219,7 +217,9 @@ router.put('/:id', async (req, res) => {
   }
   if (before.status !== task.status) {
     if (task.status === 'Completed') {
-      notify([task.assignee, task.assignedBy].filter((id) => String(id) !== String(req.user._id)), { team: true, by: req.user._id, type: 'task-completed', title: 'Task completed', message: `"${task.title}" was marked completed by ${req.user.name}`, link });
+      // Whoever leads the team hears it too when the person doing the task finishes it.
+      const leaders = String(req.user._id) === String(task.assignee) && !manager ? await leadersOf(req.user) : [];
+      notify([task.assignee, task.assignedBy, ...leaders].filter((id) => id && String(id) !== String(req.user._id)), { team: true, by: req.user._id, type: 'task-completed', title: 'Task completed', message: `"${task.title}" was marked completed by ${req.user.name}`, link });
     } else if (String(req.user._id) === String(task.assignee)) {
       // Only admins and team leaders can approve, so they hear about reviews even when an employee added the task.
       const reviewers = task.status === 'Under Review' && !isAdmin(req.user) && !isManager(req.user) ? await leadersOf(req.user) : [];

@@ -115,7 +115,7 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
           <Input type="number" min="0" step="0.5" value={form.estimatedHours} onChange={set('estimatedHours')} placeholder="0" />
         </Field>}
         {!given && <Field label="Status" className={short ? 'sm:col-span-2' : undefined}>
-          <Select value={form.status} onChange={set('status')} options={self ? [...new Set([form.status, ...EMPLOYEE_TASK_STATUSES])] : TASK_STATUSES} />
+          <Select value={form.status} onChange={set('status')} options={self ? [...new Set([form.status, ...EMPLOYEE_TASK_STATUSES.filter((s) => task || s !== 'Completed')])] : TASK_STATUSES} />
         </Field>}
         {!short && <Field label="Attachments" className="sm:col-span-2">
           <FileUpload value={form.attachments} onChange={set('attachments')} />
@@ -246,9 +246,10 @@ export function TaskDrawer({ taskId, onClose, onChanged }) {
                 </>
               )}
             </>
-          ) : isMine || (approves && task.status === 'Under Review') ? (
+          ) : isMine || (isAssignee && task.status !== 'Completed') || (approves && task.status === 'Under Review') ? (
             <>
               {isMine && <Button variant="secondary" icon={Pencil} onClick={() => setEditing(true)}>Edit</Button>}
+              {isAssignee && task.status !== 'Completed' && <Button variant="success" disabled={busy} onClick={() => update({ status: 'Completed' }, 'Task completed')}>Mark complete</Button>}
               {approves && task.status === 'Under Review' && (
                 <>
                   <Button variant="secondary" onClick={() => update({ status: 'In Progress' }, 'Sent back to In Progress')}>Request changes</Button>
@@ -287,8 +288,8 @@ export function TaskDrawer({ taskId, onClose, onChanged }) {
 
             {(isAssignee || isStaff || approves) && (
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Status" hint={!isStaff && !approves ? 'Move to "Under Review" when you are done – your team leader marks it Completed.' : undefined}>
-                  <Select value={task.status} disabled={busy || (!isStaff && !approves && task.status === 'Completed')} onChange={(e) => update({ status: e.target.value }, 'Status updated')} options={statusOptions} />
+                <Field label="Status" hint={!isStaff && !approves ? 'Choose "Under Review" if someone should check it first, or "Completed" when it is done.' : undefined}>
+                  <Select value={task.status} disabled={busy} onChange={(e) => update({ status: e.target.value }, 'Status updated')} options={statusOptions} />
                 </Field>
                 {!approves && <Field label="Actual hours spent">
                   <div className="flex gap-2">
