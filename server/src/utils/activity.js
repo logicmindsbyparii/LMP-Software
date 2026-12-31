@@ -35,6 +35,14 @@ export function notify(userIds, options) {
   return keepAlive(saveNotifications(userIds, options).catch((e) => console.error('[notify]', e.message)));
 }
 
+/**
+ * Tell the admins and everyone with `adminAlerts` about something in the team.
+ * Use it next to a personal `notify`; put the people told personally in `by`.
+ */
+export function notifyAdmins(options) {
+  return notify([], { ...options, team: true });
+}
+
 /** Where a copied notification leads: the task or project when that person may open it, otherwise their list. */
 async function linkFor(user, link = '') {
   if (link === '/attendance') return link;
@@ -49,14 +57,19 @@ async function linkFor(user, link = '') {
   return '/notifications';
 }
 
-/** `by`: who caused it (and anyone told separately), so they do not get a copy of it. */
-async function saveNotifications(userIds, { type = 'info', title, message, link, key, by }) {
+/**
+ * `by`: who caused it (and anyone told separately), so they do not get a copy of it.
+ * `team`: the admins and people with `adminAlerts` get it too. `personal`: only the named people get it.
+ */
+async function saveNotifications(userIds, { type = 'info', title, message, link, key, by, team, personal }) {
   const ids = [...new Set([].concat(userIds).filter(Boolean).map(String))];
-  if (!ids.length) return;
+  const not = [].concat(by || []).filter(Boolean).map(String);
+  if (team) ids.push(...(await adminIds()).map(String).filter((id) => !ids.includes(id) && !not.includes(id)));
+  if (!ids.length && !team) return;
   const links = {};
   // Employees with `adminAlerts` get whatever goes to an admin.
-  if (await User.exists({ _id: { $in: ids }, role: 'admin' })) {
-    const skip = [...ids, ...[].concat(by || []).map(String)];
+  if (team || (!personal && (await User.exists({ _id: { $in: ids }, role: 'admin' })))) {
+    const skip = [...ids, ...not];
     const copies = await User.find({ adminAlerts: true, status: 'active', role: { $ne: 'admin' }, _id: { $nin: skip } }).select('canAssign department').lean();
     for (const u of copies) {
       ids.push(String(u._id));

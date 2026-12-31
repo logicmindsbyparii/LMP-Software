@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { Leave, User } from '../models/index.js';
 import { ApiError } from '../middleware/error.js';
 import { allow } from '../middleware/auth.js';
-import { adminIds, logActivity, notify } from '../utils/activity.js';
+import { adminIds, logActivity, notify, notifyAdmins } from '../utils/activity.js';
 import { emitChange } from '../utils/realtime.js';
 import { assertCanSeeUser, isAdmin, userScope } from '../utils/access.js';
 
@@ -50,6 +50,8 @@ router.put('/:id/review', allow('admin', 'manager'), async (req, res) => {
   await leave.save();
   logActivity(req, 'review', 'leave', leave._id, `${status === 'approved' ? 'Approved' : 'Rejected'} leave ${periodText(leave.from, leave.to)}`);
   notify(leave.user, { type: 'leave', title: `Leave ${status}`, message: `Your leave ${periodText(leave.from, leave.to)} was ${status} by ${req.user.name}${reviewNote ? `: ${reviewNote}` : ''}`, link: '/leaves' });
+  const person = await User.findById(leave.user).select('name');
+  notifyAdmins({ by: [req.user._id, leave.user], type: 'leave', title: `Leave ${status}`, message: `${person?.name || 'Employee'}'s leave ${periodText(leave.from, leave.to)} was ${status} by ${req.user.name}`, link: '/leaves' });
   emitChange('leaves', 'calendar', 'attendance');
   res.json(await populate(Leave.findById(leave._id)));
 });

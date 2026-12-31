@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { Project, Task, MarketingClient, User } from '../models/index.js';
 import { ApiError } from '../middleware/error.js';
 import { allow } from '../middleware/auth.js';
-import { adminIds, logActivity, notify } from '../utils/activity.js';
+import { logActivity, notify, notifyAdmins } from '../utils/activity.js';
 import { emitChange } from '../utils/realtime.js';
 import { deptId, isAdmin, isManager } from '../utils/access.js';
 
@@ -86,7 +86,7 @@ router.post('/', async (req, res) => {
   if (own) Object.assign(data, { members: await teamMembers(req.user, data.members), lead: req.user._id, departments: deptId(req.user) ? [deptId(req.user)] : [] });
   const project = await Project.create({ ...data, createdBy: req.user._id });
   logActivity(req, 'create', 'project', project._id, `Created project ${project.name}`);
-  if (own) notify(await adminIds(), { by: req.user._id, type: 'project', title: 'New project added', message: `${req.user.name} added "${project.name}"`, link: `/projects/${project._id}` });
+  notifyAdmins({ by: [req.user._id, ...project.members], type: 'project', title: 'New project added', message: `${req.user.name} added "${project.name}"`, link: `/projects/${project._id}` });
   notify(project.members.filter((m) => String(m) !== String(req.user._id)), { type: 'project', title: 'Added to a project', message: `You were added to "${project.name}"${project.client ? ` (${project.client})` : ''}`, link: `/projects/${project._id}` });
   emitChange('projects', 'dashboard', 'calendar');
   const [out] = await withStats([await populate(Project.findById(project._id))]);
@@ -109,7 +109,7 @@ router.put('/:id', async (req, res) => {
   const added = project.members.map(String).filter((m) => !beforeMembers.includes(m));
   if (added.length) notify(added, { type: 'project', title: 'Added to a project', message: `You were added to "${project.name}"`, link: `/projects/${project._id}` });
   if (beforeStatus !== project.status) {
-    notify(project.members.filter((m) => String(m) !== String(req.user._id)), { by: req.user._id, type: 'project', title: 'Project update', message: `"${project.name}" is now ${project.status}`, link: `/projects/${project._id}` });
+    notify(project.members.filter((m) => String(m) !== String(req.user._id)), { by: req.user._id, type: 'project', title: 'Project update', team: true, message: `"${project.name}" is now ${project.status}`, link: `/projects/${project._id}` });
   }
   emitChange('projects', 'dashboard', 'calendar');
   const [out] = await withStats([await populate(Project.findById(project._id))]);

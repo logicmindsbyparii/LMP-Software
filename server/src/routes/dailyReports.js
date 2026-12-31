@@ -1,9 +1,9 @@
 import { dayText } from '../utils/text.js';
 import { Router } from 'express';
-import { DailyReport, Task } from '../models/index.js';
+import { DailyReport, Task, User } from '../models/index.js';
 import { ApiError } from '../middleware/error.js';
 import { allow } from '../middleware/auth.js';
-import { logActivity, notify } from '../utils/activity.js';
+import { logActivity, notify, notifyAdmins } from '../utils/activity.js';
 import { emitChange } from '../utils/realtime.js';
 import { assertCanSeeUser, isAdmin, scopedUsers, userScope } from '../utils/access.js';
 import { dateKey, isDateKey } from '../utils/time.js';
@@ -86,6 +86,8 @@ router.put('/:id/review', allow('admin', 'manager'), async (req, res) => {
   await report.save();
   logActivity(req, 'review', 'daily-report', report._id, `Reviewed daily report for ${dayText(report.date)}`);
   notify(report.user, { type: 'report', title: 'Daily report reviewed', message: `${req.user.name} reviewed your report for ${dayText(report.date)}${report.reviewComment ? `: ${report.reviewComment}` : ''}`, link: '/daily-reports' });
+  const person = await User.findById(report.user).select('name');
+  notifyAdmins({ by: [req.user._id, report.user], type: 'report', title: 'Daily report reviewed', message: `${req.user.name} reviewed ${person?.name || 'an employee'}'s report for ${dayText(report.date)}`, link: '/daily-reports' });
   emitChange('daily-reports');
   res.json(await populate(DailyReport.findById(report._id)));
 });

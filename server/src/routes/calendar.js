@@ -86,7 +86,7 @@ router.post('/events', allow('admin', 'manager'), async (req, res) => {
   const ev = await Event.create({ ...data, createdBy: req.user._id });
   logActivity(req, 'create', 'event', ev._id, `Created ${ev.type} "${ev.title}" on ${dateKey(ev.start)}`);
   const ids = (await audienceIds(ev)).filter((id) => String(id) !== String(req.user._id));
-  notify(ids, { type: ev.type === 'holiday' ? 'announcement' : 'event', title: ev.type === 'holiday' ? 'Holiday declared' : 'New calendar event', message: `${ev.title} · ${dayText(ev.start)}`, link: '/calendar' });
+  notify(ids, { team: true, by: req.user._id, type: ev.type === 'holiday' ? 'announcement' : 'event', title: ev.type === 'holiday' ? 'Holiday declared' : 'New calendar event', message: `${ev.title} · ${dayText(ev.start)}`, link: '/calendar' });
   emitChange('calendar', 'attendance');
   res.status(201).json(ev);
 });

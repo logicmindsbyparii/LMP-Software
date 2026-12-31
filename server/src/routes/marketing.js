@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { MarketingClient } from '../models/index.js';
 import { ApiError } from '../middleware/error.js';
 import { allow } from '../middleware/auth.js';
-import { logActivity, notify } from '../utils/activity.js';
+import { logActivity, notify, notifyAdmins } from '../utils/activity.js';
 import { emitChange } from '../utils/realtime.js';
 import { isAdmin, isManager } from '../utils/access.js';
 import { currentMonth, isMonth } from '../utils/time.js';
@@ -63,6 +63,7 @@ router.post('/clients', allow('admin', 'manager'), async (req, res) => {
   const c = await MarketingClient.create(pick(req.body, MANAGER_FIELDS));
   logActivity(req, 'create', 'marketing-client', c._id, `Added marketing client ${c.clientName}`);
   if (c.executive) notify(c.executive, { type: 'project', title: 'New marketing client', message: `You are the executive for ${c.clientName}`, link: '/marketing' });
+  notifyAdmins({ by: [req.user._id, c.executive], type: 'project', title: 'New marketing client', message: `${req.user.name} added ${c.clientName}`, link: '/marketing' });
   emitChange('marketing');
   respond(res, c, req.query.month, 201);
 });
@@ -94,6 +95,7 @@ router.post('/clients/:id/content', async (req, res) => {
   const item = c.content[c.content.length - 1];
   logActivity(req, 'create', 'marketing-content', c._id, `Planned ${item.type} "${item.title}" for ${c.clientName} on ${readable(item.date)}`);
   if (item.assignee && String(item.assignee) !== String(req.user._id)) notify(item.assignee, { type: 'task-assigned', title: 'New creative assigned', message: `${item.type} "${item.title}" for ${c.clientName} · ${readable(item.date)}`, link: '/marketing' });
+  notifyAdmins({ by: [req.user._id, item.assignee], type: 'task-update', title: 'New creative planned', message: `${req.user.name} planned ${item.type} "${item.title}" for ${c.clientName} · ${readable(item.date)}`, link: '/marketing' });
   emitChange('marketing');
   respond(res, c, req.query.month, 201);
 });

@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { Task, User, Project, TASK_STATUSES } from '../models/index.js';
 import { ApiError } from '../middleware/error.js';
 import { allow } from '../middleware/auth.js';
-import { adminIds, logActivity, notify } from '../utils/activity.js';
+import { adminIds, logActivity, notify, notifyAdmins } from '../utils/activity.js';
 import { emitChange } from '../utils/realtime.js';
 import { deptId, isAdmin, isManager } from '../utils/access.js';
 import { projectScope } from './projects.js';
@@ -123,6 +123,7 @@ router.post('/', async (req, res) => {
   if (own) {
     notify(await leadersOf(req.user), { by: [req.user._id, ...people.map((p) => p._id)], type: 'task-update', title: 'New task added', message: forSelf ? `${req.user.name} added "${task.title}" to their own tasks` : `${req.user.name} gave "${task.title}" to ${nameList(people)}`, link });
   }
+  else notifyAdmins({ by: [req.user._id, ...people.map((p) => p._id)], type: 'task-update', title: 'New task added', message: `${req.user.name} gave "${task.title}" to ${nameList(people)}`, link });
   for (const t of tasks) {
     if (String(t.assignee) === String(req.user._id)) continue;
     notify(t.assignee, { type: 'task-assigned', title: 'New task assigned', message: `${req.user.name} assigned you "${t.title}"${t.deadline ? ` · due ${dayText(t.deadline)}` : ''}`, link: `/tasks?open=${t._id}` });
@@ -209,21 +210,22 @@ router.put('/:id', async (req, res) => {
   for (const t of copies) {
     if (String(t.assignee) !== String(req.user._id)) notify(t.assignee, { type: 'task-assigned', title: 'New task assigned', message: `${req.user.name} assigned you "${t.title}"${t.deadline ? ` · due ${dayText(t.deadline)}` : ''}`, link: `/tasks?open=${t._id}` });
   }
-  if (extra.length && !manager) {
-    notify(await leadersOf(req.user), { by: [req.user._id, ...extra.map((p) => p._id)], type: 'task-update', title: 'New task added', message: `${req.user.name} gave "${task.title}" to ${nameList(extra)}`, link: `/tasks?open=${copies[0]._id}` });
+  if (extra.length) {
+    notify(manager ? [] : await leadersOf(req.user), { team: true, by: [req.user._id, ...extra.map((p) => p._id)], type: 'task-update', title: 'New task added', message: `${req.user.name} gave "${task.title}" to ${nameList(extra)}`, link: `/tasks?open=${copies[0]._id}` });
   }
   if (before.assignee !== String(task.assignee)) {
     notify(task.assignee, { type: 'task-assigned', title: 'Task assigned to you', message: `"${task.title}" was assigned to you by ${req.user.name}`, link });
+    notifyAdmins({ by: [req.user._id, task.assignee], type: 'task-update', title: 'Task given to someone else', message: `${req.user.name} gave "${task.title}" to ${(await User.findById(task.assignee))?.name || 'someone else'}`, link });
   }
   if (before.status !== task.status) {
     if (task.status === 'Completed') {
-      notify([task.assignee, task.assignedBy].filter((id) => String(id) !== String(req.user._id)), { by: req.user._id, type: 'task-completed', title: 'Task completed', message: `"${task.title}" was marked completed by ${req.user.name}`, link });
-    } else if (String(req.user._id) === String(task.assignee) && task.assignedBy) {
+      notify([task.assignee, task.assignedBy].filter((id) => String(id) !== String(req.user._id)), { team: true, by: req.user._id, type: 'task-completed', title: 'Task completed', message: `"${task.title}" was marked completed by ${req.user.name}`, link });
+    } else if (String(req.user._id) === String(task.assignee)) {
       // Only admins and team leaders can approve, so they hear about reviews even when an employee added the task.
       const reviewers = task.status === 'Under Review' && !isAdmin(req.user) && !isManager(req.user) ? await leadersOf(req.user) : [];
-      notify([task.assignedBy, ...reviewers].filter((id) => String(id) !== String(req.user._id)), { by: req.user._id, type: task.status === 'Under Review' ? 'task-review' : 'task-update', title: task.status === 'Under Review' ? 'Task submitted for review' : 'Task status updated', message: `${req.user.name}: "${task.title}" → ${task.status}`, link });
+      notify([task.assignedBy, ...reviewers].filter((id) => String(id) !== String(req.user._id)), { team: true, by: req.user._id, type: task.status === 'Under Review' ? 'task-review' : 'task-update', title: task.status === 'Under Review' ? 'Task submitted for review' : 'Task status updated', message: `${req.user.name}: "${task.title}" → ${task.status}`, link });
     } else if (String(req.user._id) !== String(task.assignee)) {
-      notify(task.assignee, { type: 'task-update', title: 'Task status updated', message: `"${task.title}" → ${task.status} (by ${req.user.name})`, link });
+      notify(task.assignee, { team: true, by: req.user._id, type: 'task-update', title: 'Task status updated', message: `"${task.title}" → ${task.status} (by ${req.user.name})`, link });
     }
   }
   emitChange('tasks', 'projects', 'dashboard');
@@ -237,7 +239,7 @@ router.post('/:id/comments', async (req, res) => {
   task.comments.push({ user: req.user._id, text });
   await task.save();
   const others = [task.assignee, task.assignedBy].filter((id) => id && String(id) !== String(req.user._id));
-  notify(others, { by: req.user._id, type: 'task-comment', title: 'New comment on task', message: `${req.user.name} on "${task.title}": ${text.slice(0, 120)}`, link: `/tasks?open=${task._id}` });
+  notify(others, { team: true, by: req.user._id, type: 'task-comment', title: 'New comment on task', message: `${req.user.name} on "${task.title}": ${text.slice(0, 120)}`, link: `/tasks?open=${task._id}` });
   emitChange('tasks');
   res.status(201).json(await populate(Task.findById(task._id)));
 });

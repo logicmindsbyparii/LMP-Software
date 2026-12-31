@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { Attendance, Leave, User, ATTENDANCE_STATUSES } from '../models/index.js';
 import { ApiError } from '../middleware/error.js';
 import { allow } from '../middleware/auth.js';
-import { adminIds, logActivity, notify } from '../utils/activity.js';
+import { adminIds, logActivity, notify, notifyAdmins } from '../utils/activity.js';
 import { emitChange } from '../utils/realtime.js';
 import { buildAttendance, computeAttendance, holidayKeys, liveState, liveWorkedMinutes } from '../utils/attendance.js';
 import { assertCanSeeUser, scopedUsers, userScope } from '../utils/access.js';
@@ -161,6 +161,7 @@ async function applyCorrection(req, rec, user) {
   await rec.save();
   logActivity(req, 'correct', 'attendance', rec._id, `Corrected attendance of ${user.name} for ${dayText(rec.date)}: ${reason}`, { before, after: snapshot(rec) });
   notify(user._id, { type: 'attendance', title: 'Attendance record updated', message: `Your attendance for ${dayText(rec.date)} was corrected by ${req.user.name}. Reason: ${reason}`, link: '/attendance' });
+  notifyAdmins({ by: [req.user._id, user._id], type: 'attendance', title: 'Attendance record updated', message: `${req.user.name} corrected ${user.name}'s attendance for ${dayText(rec.date)}. Reason: ${reason}`, link: '/attendance' });
   emitChange('attendance');
   return rec;
 }
