@@ -156,7 +156,7 @@ export function Select({ className, options = [], placeholder, value, onChange, 
       </button>
       {required && <Required value={current} anchor={button} />}
       {open && (
-        <Popover anchor={button} onClose={() => setOpen(false)} minWidth={150} id={listId} role="listbox" className="p-1.5" onMouseDown={(e) => e.preventDefault()}>
+        <Popover anchor={button} onClose={() => setOpen(false)} minWidth={Math.min(330, Math.max(150, 66 + 7.7 * Math.max(0, ...items.map((o) => o.label.length))))} id={listId} role="listbox" className="p-1.5" onMouseDown={(e) => e.preventDefault()}>
           {items.map((o, i) => (
             <div
               key={o.value}
