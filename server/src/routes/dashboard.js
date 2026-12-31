@@ -2,44 +2,16 @@ import { Router } from 'express';
 import { Attendance, Task, Project, DailyReport, ActivityLog, Department, Leave, Announcement, Event, MarketingClient, User } from '../models/index.js';
 import { allow } from '../middleware/auth.js';
 import { scopedUsers, isAdmin, isManager, deptId } from '../utils/access.js';
-import { buildAttendance, holidayKeys, liveState, liveWorkedMinutes } from '../utils/attendance.js';
-import { addDays, currentMonth, dateKey, dayOfWeek, isMonth, minutesOfDay, monthRange, toMinutes } from '../utils/time.js';
+import { buildAttendance, liveWorkedMinutes } from '../utils/attendance.js';
+import { liveBoard } from '../utils/liveBoard.js';
+import { addDays, currentMonth, dateKey, isMonth, monthRange } from '../utils/time.js';
 import { taskScope } from './tasks.js';
 import { projectScope, withStats } from './projects.js';
-import { dayShifts, shiftOn } from '../utils/dayShift.js';
+import { shiftOn } from '../utils/dayShift.js';
 import { clientStats } from './marketing.js';
-import { env } from '../config/env.js';
 
 const router = Router();
 const OPEN = { $nin: ['Completed'] };
-
-async function liveBoard(users) {
-  const date = dateKey();
-  const ids = users.map((u) => u._id);
-  const [records, leaves, holidays, shifts] = await Promise.all([
-    Attendance.find({ user: { $in: ids }, date }).lean(),
-    Leave.find({ user: { $in: ids }, status: 'approved', from: { $lte: date }, to: { $gte: date } }).lean(),
-    holidayKeys(date, date),
-    dayShifts(ids, date),
-  ]);
-  const recMap = new Map(records.map((r) => [String(r.user), r]));
-  const now = new Date();
-  return users.map((u) => {
-    const rec = recMap.get(String(u._id)) || null;
-    const schedule = shifts.get(String(u._id)) || u.schedule;
-    const onLeave = leaves.some((l) => String(l.user) === String(u._id));
-    const weeklyOff = (u.weeklyOff || []).includes(dayOfWeek(date));
-    let state = liveState(rec, { onLeave, weeklyOff, holiday: holidays.has(date) });
-    if (state === 'not-checked-in' && minutesOfDay(now) > toMinutes(schedule?.start) + env.lateGraceMinutes) state = 'absent';
-    return {
-      user: { _id: u._id, name: u.name, avatar: u.avatar, designation: u.designation, department: u.department },
-      schedule,
-      record: rec,
-      state,
-      workedMinutes: liveWorkedMinutes(rec, now),
-    };
-  });
-}
 
 /* ------------------------- Admin / manager overview ---------------------- */
 router.get('/overview', allow('admin', 'manager'), async (req, res) => {

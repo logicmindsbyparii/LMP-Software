@@ -102,6 +102,7 @@ server/src
                       DailyReport, Event, Notification, Announcement, ActivityLog, MarketingClient)
   routes/*.js         REST API (all under /api)
   utils/attendance.js attendance rules (late/overtime/half-day, month builder)
+  utils/liveBoard.js  who is in right now (dashboard and attendance page)
   utils/dayShift.js   times for one person on one day
   utils/loginGuard.js limits on wrong passwords
   utils/scheduler.js  deadline / attendance / report reminders (every 5 min)

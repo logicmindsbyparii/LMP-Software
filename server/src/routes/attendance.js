@@ -1,14 +1,15 @@
 import { clockText, dayText, durationText, timeText } from '../utils/text.js';
 import { Router } from 'express';
-import { Attendance, DayShift, Leave, User, ATTENDANCE_STATUSES } from '../models/index.js';
+import { Attendance, DayShift, User, ATTENDANCE_STATUSES } from '../models/index.js';
 import { ApiError } from '../middleware/error.js';
 import { allow } from '../middleware/auth.js';
 import { adminIds, logActivity, notify, notifyAdmins } from '../utils/activity.js';
 import { emitChange } from '../utils/realtime.js';
-import { buildAttendance, computeAttendance, holidayKeys, liveState, liveWorkedMinutes } from '../utils/attendance.js';
+import { buildAttendance, computeAttendance, liveWorkedMinutes } from '../utils/attendance.js';
 import { assertCanSeeUser, isAdmin, scopedUsers, userScope } from '../utils/access.js';
-import { currentMonth, dateKey, dayOfWeek, isDateKey, isMonth, monthRange, toMinutes, minutesOfDay } from '../utils/time.js';
-import { applyShift, dayShifts, shiftOn } from '../utils/dayShift.js';
+import { currentMonth, dateKey, isDateKey, isMonth, monthRange, toMinutes } from '../utils/time.js';
+import { applyShift, shiftOn } from '../utils/dayShift.js';
+import { liveBoard } from '../utils/liveBoard.js';
 import { env } from '../config/env.js';
 
 const router = Router();
@@ -95,33 +96,8 @@ router.get('/calendar', async (req, res) => {
 /* ---------------------------- Admin / manager ---------------------------- */
 // Live board for today.
 router.get('/live', allow('admin', 'manager'), async (req, res) => {
-  const date = dateKey();
   const users = await scopedUsers(req.user, { department: req.query.department });
-  const ids = users.map((u) => u._id);
-  const [records, leaves, holidays, shifts] = await Promise.all([
-    Attendance.find({ user: { $in: ids }, date }).lean(),
-    Leave.find({ user: { $in: ids }, status: 'approved', from: { $lte: date }, to: { $gte: date } }).lean(),
-    holidayKeys(date, date),
-    dayShifts(ids, date),
-  ]);
-  const recMap = new Map(records.map((r) => [String(r.user), r]));
-  const now = new Date();
-  const rows = users.map((u) => {
-    const rec = recMap.get(String(u._id)) || null;
-    const schedule = shifts.get(String(u._id)) || u.schedule;
-    const onLeave = leaves.some((l) => String(l.user) === String(u._id));
-    const weeklyOff = (u.weeklyOff || []).includes(dayOfWeek(date));
-    let state = liveState(rec, { onLeave, weeklyOff, holiday: holidays.has(date) });
-    if (state === 'not-checked-in' && minutesOfDay(now) > toMinutes(schedule?.start) + env.lateGraceMinutes) state = 'absent';
-    return {
-      user: { _id: u._id, name: u.name, avatar: u.avatar, designation: u.designation, employeeId: u.employeeId, department: u.department },
-      schedule,
-      record: rec,
-      state,
-      workedMinutes: liveWorkedMinutes(rec, now),
-    };
-  });
-  res.json({ date, rows });
+  res.json({ date: dateKey(), rows: await liveBoard(users) });
 });
 
 // Raw records with filters.
