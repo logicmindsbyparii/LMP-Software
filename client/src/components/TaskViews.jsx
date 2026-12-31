@@ -12,8 +12,8 @@ import { Avatar, Badge, Button, Drawer, Field, Input, KeyValue, Modal, Select, S
 
 const EMPTY = { title: '', description: '', assignee: '', project: '', type: 'Feature', priority: 'Medium', status: 'Assigned', startDate: '', deadline: '', estimatedHours: '', attachments: [] };
 
-/** Create / edit task. Admins and team leaders assign to others; employees add tasks for themselves, and for their team when `canAssign` is on. Marketing tasks use a short form and only list the marketing team. */
-export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketing }) {
+/** Create / edit task. Admins and team leaders assign to others; employees add tasks for themselves, and for their team when `canAssign` is on. Marketing tasks use a short form and only list the marketing team; development tasks only list developers. */
+export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketing, development }) {
   const { isManager, isStaff, deptCode, user } = useAuth();
   const self = !isStaff;
   const pick = isStaff || !!user.canAssign; // may choose who does the task
@@ -69,7 +69,7 @@ export function TaskFormModal({ open, onClose, task, defaults, onSaved, marketin
     }
   };
 
-  const assignable = userOptions(users, { department: isManager || self ? user.department?._id : undefined, code: short ? 'MKT' : undefined });
+  const assignable = userOptions(users, { department: isManager || self ? user.department?._id : undefined, code: short ? 'MKT' : development || task?.department?.code === 'DEV' ? 'DEV' : undefined });
 
   return (
     <Modal
