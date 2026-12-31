@@ -15,6 +15,13 @@ export const freshStart = () => archiveOnce(KEY, COLLECTIONS, { createdAt: { $lt
 export const clearRefusedLeaves = () =>
   archiveOnce('leaves-cleared-2026-12-31', ['leaves'], { createdAt: { $lt: new Date('2026-12-31T14:08:00+05:30') }, status: { $in: ['rejected', 'cancelled'] } });
 
+/** The notifications and activity entries about those requests go with them (asked for at 2:12 PM). */
+export async function clearLeaveTraces() {
+  const before = { createdAt: { $lt: new Date('2026-12-31T14:13:00+05:30') } };
+  await archiveOnce('leave-notifications-cleared-2026-12-31', ['notifications'], { ...before, type: 'leave' });
+  await archiveOnce('leave-activity-cleared-2026-12-31', ['activitylogs'], { ...before, entity: 'leave' });
+}
+
 async function archiveOnce(key, collections, filter) {
   if (!env.onVercel) return;
   const { db } = mongoose.connection;
