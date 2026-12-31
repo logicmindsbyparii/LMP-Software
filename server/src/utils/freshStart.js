@@ -22,6 +22,23 @@ export async function clearLeaveTraces() {
   await archiveOnce('leave-activity-cleared-2026-12-31', ['activitylogs'], { ...before, entity: 'leave' });
 }
 
+/** Those archived copies are deleted for good; the admin confirmed it on 31 December 2026 at 2:15 PM. Older archive entries stay. */
+export async function deleteArchivedLeaves() {
+  if (!env.onVercel) return;
+  const { db } = mongoose.connection;
+  const done = db.collection('app_updates');
+  const _id = 'archived-leaves-deleted-2026-12-31';
+  if (await done.findOne({ _id })) return;
+  const that = { createdAt: { $gte: BEFORE, $lt: new Date('2026-12-31T14:13:00+05:30') } };
+  const deleted = {
+    leaves: (await db.collection('archive_leaves').deleteMany({ ...that, status: { $in: ['rejected', 'cancelled'] } })).deletedCount,
+    notifications: (await db.collection('archive_notifications').deleteMany({ ...that, type: 'leave' })).deletedCount,
+    activity: (await db.collection('archive_activitylogs').deleteMany({ ...that, entity: 'leave' })).deletedCount,
+  };
+  await done.updateOne({ _id }, { $setOnInsert: { at: new Date(), deleted } }, { upsert: true });
+  console.log(`[${_id}] ${JSON.stringify(deleted)}`);
+}
+
 async function archiveOnce(key, collections, filter) {
   if (!env.onVercel) return;
   const { db } = mongoose.connection;
